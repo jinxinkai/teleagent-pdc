@@ -198,7 +198,7 @@
                       <p class="text-[12px] font-medium text-ink">{{ claimItem.date }}</p>
                       <p class="text-[10.5px] text-slate">{{ claimItem.source || 'manual' }} · {{ claimItem.status }}</p>
                     </div>
-                    <span class="text-[12px] font-semibold" :class="claimItem.status === 'claimed' ? 'text-success' : 'text-slate'">{{ claimItem.balance == null ? '—' : `+${claimItem.balance}` }}</span>
+                    <span class="text-[12px] font-semibold" :class="claimItem.status === 'claimed' ? 'text-success' : 'text-slate'">{{ claimItem.balance == null ? '—' : `余额 ${fmtNumber(Number(claimItem.balance))}` }}</span>
                   </li>
                 </ul>
               </div>

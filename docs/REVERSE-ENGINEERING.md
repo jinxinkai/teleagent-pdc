@@ -31,7 +31,9 @@ POST master-auth .../accountNameLogin
   body: 账号、加密后的密码、滑块参数
   └─ 返回 code（或 Set-Cookie）
 GET  https://agent.teleai.com.cn/superCowork/sapi/api/v1/auth/session?code=<code>
-  └─ 返回 operationToken（或 Set-Cookie: operationToken=...）
+  └─ 返回 operationToken（实测会 401，需回落到回跳）
+GET  <login.data.redirectUri>（agent 域，带 code）
+  └─ 302 链 → Set-Cookie: operationToken=...（当前可用路径）
 ```
 
 实现要点：
@@ -43,7 +45,7 @@ GET  https://agent.teleai.com.cn/superCowork/sapi/api/v1/auth/session?code=<code
   - 使用 RSA-OAEP(SHA-256) 加密 AES 密钥；
   - 按平台字段拼接请求。
 - **滑块**：下载滑块背景/缺口 PNG，解码像素，按白色缺口定位；计算滑动轨迹与时间参数。该策略依赖平台当前渲染，平台改版后可能失效。
-- **code 交换**：兼容 JSON `operationToken`、`data.operationToken`、`Set-Cookie` 三种返回；也兼容 302 跳转链。
+- **code 交换**：先尝试 `auth/session?code=`；失败（实测 401）则跟随 `redirectUri` 跳转链读取 `Set-Cookie: operationToken`，即原项目验证过的路径。
 - **Token 校验**：解析 JWT payload 的 `exp`，拒绝过短/格式不合法 token；导入时先调用只读接口校验。
 - **兜底**：滑块无法通过时，用户在平台登录后从 DevTools 复制 `operationToken`，在面板「粘贴 Token」导入。
 

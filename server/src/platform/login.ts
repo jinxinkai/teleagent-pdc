@@ -512,8 +512,15 @@ export class Login {
     const redirectUri = typeof data.redirectUri === 'string' ? data.redirectUri : authParams.redirectUri;
     const code = extractCode(redirectUri) || (typeof data.code === 'string' ? data.code : null);
     if (code) {
-      const exchanged = await this.exchangeCode(code);
-      return this.finish(exchanged, data, 'code-exchange');
+      try {
+        return this.finish(await this.exchangeCode(code), data, 'code-exchange');
+      } catch (error) {
+        // 平台对 code 交换有额外校验（如会话 Cookie），失败时回落到原项目验证过的回跳取 Cookie。
+        this.log.warn('Login', `code 交换失败，改用回跳取 operationToken：${(error as Error).message}`, {
+          accountId: this.options.accountId,
+          accountName: this.options.accountName,
+        });
+      }
     }
 
     const fromRedirect = await this.followRedirectForToken(redirectUri);

@@ -53,8 +53,10 @@ export class Api {
     try {
       const body = await this.req<{ data?: Record<string, unknown> }>('/user/portal/companyStore/userCenter');
       const data = body.data || {};
+      // 平台返回的余额是字符串（如 "6100.00"），统一成数字，避免前端求和/绘图得到 NaN。
+      const rawBalance = Number(data.current_points_balance);
       this.snap = {
-        balance: (data.current_points_balance as number | undefined) ?? null,
+        balance: Number.isFinite(rawBalance) ? rawBalance : null,
         plan: (data.plan_display_name as string | undefined) || null,
         updated_at: new Date().toISOString(),
         error: null,
