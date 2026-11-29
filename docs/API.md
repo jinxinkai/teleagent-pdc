@@ -159,13 +159,11 @@ curl -u admin:password \
 | POST | `/api/power/platform-restart` | 平台重启 |
 | POST | `/api/power/platform-rebuild?confirm=RESET` | 平台重置 |
 | POST | `/api/power/platform-cancel` | 取消排队 |
-| GET | `/api/system` | 部署机快照 |
-| GET | `/api/system/metrics?range=24h\|7d` | 系统指标 |
 | GET | `/api/settings` | `{settings,panel}` |
 | PATCH | `/api/settings` | 全局设置（notify/defaults/default_account_id） |
 | POST | `/api/notify` | 更新通知设置 |
 | POST | `/api/notify/test` | 发送测试通知 |
-| GET | `/api/diagnostics?account=` | 账号状态 + dayTask + 系统快照 |
+| GET | `/api/diagnostics?account=` | 账号状态 + dayTask |
 
 兼容端点通过 `?account=<12位id>` 指定账号；不传时使用默认账号。未添加账号时 `/api/status` 返回空状态而不是 500。
 

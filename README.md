@@ -18,8 +18,8 @@
 | 云电脑 | 一键打开官方云电脑页面（实时换票 `connectURL`）、实例列表选择、服务状态查询 |
 | 积分 | 余额刷新、每日自动领取、启动补跑、手动领取、领取历史、余额趋势、dayTask / welfare 接口诊断 |
 | 电源 | 每日 / 每周定时重启；平台重启、重置（RESET 二次确认）、取消排队；积分任务进行中自动跳过 |
-| 观测 | 账号级日志、全局日志筛选、JSONL 持久化、请求指标采样、部署机 CPU / 内存 / 磁盘趋势 |
-| 通知 | 企业微信机器人 Webhook、事件冷却、测试推送 |
+| 观测 | 账号级日志、首页运行日志面板、JSONL 持久化、请求指标采样 |
+| 通知 | 企业微信 / 钉钉 / 飞书机器人 Webhook、事件冷却、测试推送 |
 | 面板安全 | 面板密码 / Cookie 会话 / Basic Auth、登录失败限流、SameSite Cookie、Origin 校验 |
 | 部署 | GitHub Actions CI、GHCR 多架构镜像（amd64 + arm64）、Docker Compose、Windows 守护脚本 |
 
@@ -147,7 +147,7 @@ npm run build
 ```
 server/src/
 ├── accounts/        # 注册表、运行时、账号状态
-├── platform/        # 登录、API、保活、电源、调度、通知、系统监控
+├── platform/        # 登录、API、保活、电源、调度、通知
 ├── store/           # 原子 JSON / 锁 / 路径
 ├── panel/           # 面板鉴权
 ├── routes/          # public / accounts / 兼容 API
@@ -155,7 +155,7 @@ server/src/
 ├── app.ts           # Koa 应用
 └── index.ts         # 启动与优雅退出
 web/src/
-├── views/           # 登录 / 总览 / 账号详情 / 日志 / 设置
+├── views/           # 登录 / 总览 / 账号详情 / 设置
 ├── components/      # AppShell / 卡片 / 表单 / 弹窗 / ECharts / 日志
 ├── stores/          # 会话 / 账号列表
 ├── api/             # 类型化 API client

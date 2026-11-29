@@ -2,7 +2,6 @@ import http from 'node:http';
 import { env, readPackageVersion } from './env';
 import { Logger } from './logger';
 import { SettingsService } from './settings';
-import { SysMon } from './platform/sysmon';
 import { MetricsService } from './metrics';
 import { Notifier } from './platform/notify';
 import { TaskQueue } from './store/lock';
@@ -15,15 +14,13 @@ import { dataPaths } from './store/paths';
 async function main(): Promise<void> {
   ensureDirSync(env.dataDir);
   ensureDirSync(dataPaths.logsDir);
-  ensureDirSync(dataPaths.systemMetricsDir);
   ensureDirSync(dataPaths.accountsDir);
 
   const logger = new Logger(env.offline);
   const settings = new SettingsService(logger);
   await settings.init();
 
-  const sysmon = new SysMon();
-  const metrics = new MetricsService(sysmon);
+  const metrics = new MetricsService();
   const notifier = new Notifier(() => settings.notify(), logger);
   const queue = new TaskQueue(settings.get().task_concurrency || env.taskConcurrency);
   const panelAuth = new PanelAuth(
@@ -45,7 +42,6 @@ async function main(): Promise<void> {
     settings,
     logger,
     metrics,
-    sysmon,
     notifier,
     queue,
     manager,
@@ -81,7 +77,6 @@ async function main(): Promise<void> {
     force.unref();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await manager.disposeAll();
-    sysmon.dispose();
     metrics.dispose();
     logger.dispose();
     clearTimeout(force);

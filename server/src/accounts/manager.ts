@@ -135,7 +135,8 @@ export class AccountManager {
         }
       }
       const id = crypto.randomBytes(6).toString('hex');
-      const name = (parsed.name || mask(account) || `账号 ${this.runtimes.size + 1}`).trim().slice(0, 40);
+      // 默认用登录用户名作为显示名，避免面板里出现一堆看不出是谁的掩码。
+      const name = (parsed.name || account).trim().slice(0, 40);
       const meta: AccountMeta = {
         id,
         name,

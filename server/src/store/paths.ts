@@ -7,7 +7,6 @@ export const dataPaths = {
   secretFile: path.join(env.dataDir, '.secret'),
   registryFile: path.join(env.dataDir, 'accounts.json'),
   logsDir: path.join(env.dataDir, 'logs'),
-  systemMetricsDir: path.join(env.dataDir, 'metrics'),
   accountsDir: path.join(env.dataDir, 'accounts'),
   legacyConfigFile: path.join(env.dataDir, 'config.json'),
   legacyJwtFile: path.join(env.dataDir, 'jwt.txt'),
@@ -35,10 +34,6 @@ export const accountPaths = {
 
 export function logFileForDay(day: string): string {
   return path.join(dataPaths.logsDir, `dashboard-${day}.jsonl`);
-}
-
-export function systemMetricsFile(day: string): string {
-  return path.join(dataPaths.systemMetricsDir, `system-${day}.jsonl`);
 }
 
 export function localDay(date = new Date()): string {

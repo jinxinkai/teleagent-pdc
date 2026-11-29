@@ -14,6 +14,8 @@ export const restartPlanSchema = z.object({
 export const notifySchema = z.object({
   enabled: z.boolean().default(false),
   wecomWebhook: z.string().trim().max(2048).default(''),
+  dingtalkWebhook: z.string().trim().max(2048).default(''),
+  feishuWebhook: z.string().trim().max(2048).default(''),
   cooldownMin: z.coerce.number().int().min(1).max(1440).default(30),
 });
 

@@ -16,9 +16,6 @@
         <RouterLink to="/" class="nav-link" :class="{ 'nav-link-active': route.name === 'overview' }">
           <LayoutDashboard class="h-4 w-4" /> 总览
         </RouterLink>
-        <RouterLink to="/logs" class="nav-link" :class="{ 'nav-link-active': route.name === 'logs' }">
-          <ScrollText class="h-4 w-4" /> 日志
-        </RouterLink>
         <RouterLink to="/settings" class="nav-link" :class="{ 'nav-link-active': route.name === 'settings' }">
           <Settings class="h-4 w-4" /> 设置
         </RouterLink>
@@ -79,9 +76,6 @@
           <RouterLink to="/" class="nav-link" :class="{ 'nav-link-active': route.name === 'overview' }" @click="mobileOpen = false">
             <LayoutDashboard class="h-4 w-4" /> 总览
           </RouterLink>
-          <RouterLink to="/logs" class="nav-link" :class="{ 'nav-link-active': route.name === 'logs' }" @click="mobileOpen = false">
-            <ScrollText class="h-4 w-4" /> 日志
-          </RouterLink>
           <RouterLink to="/settings" class="nav-link" :class="{ 'nav-link-active': route.name === 'settings' }" @click="mobileOpen = false">
             <Settings class="h-4 w-4" /> 设置
           </RouterLink>
@@ -119,7 +113,6 @@ import {
   LogOut,
   Menu,
   Plus,
-  ScrollText,
   Settings,
 } from 'lucide-vue-next';
 import AccountSwitcher from './AccountSwitcher.vue';

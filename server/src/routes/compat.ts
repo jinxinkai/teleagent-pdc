@@ -2,7 +2,7 @@ import Router from '@koa/router';
 import type { AccountRuntime } from '../accounts/runtime';
 import type { AccountSummary } from '../../../shared/types';
 import type { AppServices, Ctx } from '../http/context';
-import { parseRange, requireToken, resolveRuntime } from '../http/helpers';
+import { requireToken, resolveRuntime } from '../http/helpers';
 import { HttpError } from '../errors';
 import { loginSchema, tokenImportSchema } from '../validation';
 
@@ -49,7 +49,6 @@ function emptyStatus(services: AppServices) {
       restart_plan_text: '无',
       plan_available: false,
     },
-    system: services.sysmon.snapshot(),
     scheduler: {
       claim_time: '08:05',
       poll_minutes: 10,
@@ -75,7 +74,6 @@ async function fullStatus(services: AppServices, runtime: AccountRuntime, id: st
     keepalive: account.keepalive,
     points: account.points,
     power: account.power,
-    system: services.sysmon.snapshot(),
     scheduler: account.scheduler,
     accounts: await services.manager.list(),
     default_account_id: services.manager.defaultId(),
@@ -261,14 +259,6 @@ export function createCompatRoutes(services: AppServices): Router {
     ctx.body = await runtime.keepalive.platformCancel();
   });
 
-  router.get('/api/system', (ctx: Ctx) => {
-    ctx.body = services.sysmon.snapshot();
-  });
-
-  router.get('/api/system/metrics', async (ctx: Ctx) => {
-    ctx.body = { ok: true, metrics: await services.metrics.systemMetrics(parseRange(ctx)) };
-  });
-
   router.get('/api/settings', (ctx: Ctx) => {
     ctx.body = { ok: true, settings: services.settings.publicSettings(), panel: services.panelAuth.status() };
   });
@@ -292,7 +282,7 @@ export function createCompatRoutes(services: AppServices): Router {
         dayTaskError = (error as Error).message;
       }
     }
-    ctx.body = { ok: true, account, day_task: dayTask, day_task_error: dayTaskError, system: services.sysmon.snapshot() };
+    ctx.body = { ok: true, account, day_task: dayTask, day_task_error: dayTaskError };
   });
 
   return router;

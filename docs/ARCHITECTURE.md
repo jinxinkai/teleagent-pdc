@@ -124,7 +124,7 @@ off ──start──> starting ──成功换票──> online
 ## 6. 日志与指标
 
 - 日志：内存 ring（1000 条）+ 按天 JSONL，保留 14 天；写入前脱敏 JWT、Cookie、password、operationToken、connectURL。
-- 指标：每 60 秒采样账号（余额、换票、心跳、状态、实例状态）；每 60 秒采样系统（CPU/内存/磁盘）；按天 JSONL，保留 30 天。
+- 指标：每 60 秒采样账号（余额、换票、心跳、状态、实例状态）；按天 JSONL，保留 30 天。
 - 读取时按范围聚合、降采样（24h：5 分钟桶；7d：30 分钟桶），避免前端渲染过多点。
 - 日志 API 默认返回最近 200 条，支持 `account`、`level`、`search`。
 

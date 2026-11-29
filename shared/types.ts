@@ -107,21 +107,6 @@ export interface PowerStatus {
   plan_available: boolean;
 }
 
-export interface SystemSnapshot {
-  scope: 'local';
-  cpu_pct: number;
-  mem_total_gb: number;
-  mem_used_gb: number;
-  mem_pct: number;
-  disk_free_gb: number | null;
-  disk_total_gb: number | null;
-  disk_pct: number | null;
-  disk_mount: string | null;
-  uptime_text: string;
-  platform: string;
-  hostname: string;
-}
-
 export type RuntimeState = 'initializing' | 'running' | 'stopped' | 'error';
 
 export interface AccountConfig {
@@ -174,6 +159,8 @@ export interface AccountSummary {
 export interface NotifySettings {
   enabled: boolean;
   wecomWebhook: string;
+  dingtalkWebhook: string;
+  feishuWebhook: string;
   cooldownMin: number;
 }
 
@@ -200,6 +187,8 @@ export interface PublicSettings {
   notify: {
     enabled: boolean;
     has_webhook: boolean;
+    has_dingtalk: boolean;
+    has_feishu: boolean;
     cooldownMin: number;
   };
   defaults: AccountDefaults;
@@ -219,12 +208,13 @@ export interface GlobalStatus {
   build: string;
   offline: boolean;
   started_at: string;
-  system: SystemSnapshot;
   accounts: AccountSummary[];
   default_account_id: string | null;
   notify: {
     enabled: boolean;
     has_webhook: boolean;
+    has_dingtalk: boolean;
+    has_feishu: boolean;
     cooldown_min: number;
   };
   defaults: AccountDefaults;
@@ -273,16 +263,6 @@ export interface AccountMetrics {
     status: string;
     balance: number | null;
     source: string | null;
-  }>;
-}
-
-export interface SystemMetrics {
-  range: '24h' | '7d';
-  system: Array<{
-    t: number;
-    cpu_pct: number | null;
-    mem_pct: number | null;
-    disk_pct: number | null;
   }>;
 }
 

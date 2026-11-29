@@ -1,10 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AccountMetrics, SystemMetrics, SystemSnapshot } from '../../shared/types';
-import { METRICS_RETAIN_DAYS, METRICS_SAMPLE_MS } from '../../shared/constants';
+import type { AccountMetrics } from '../../shared/types';
+import { METRICS_RETAIN_DAYS } from '../../shared/constants';
 import { appendJsonl } from './store/atomic';
-import { accountPaths, dataPaths, localDay, systemMetricsFile } from './store/paths';
-import type { SysMon } from './platform/sysmon';
+import { accountPaths, dataPaths, localDay } from './store/paths';
 
 export type Range = '24h' | '7d';
 
@@ -15,13 +14,6 @@ interface AccountPoint {
   heartbeats: number | null;
   state: string | null;
   instance_status: number | null;
-}
-
-interface SystemPoint {
-  t: number;
-  cpu_pct: number | null;
-  mem_pct: number | null;
-  disk_pct: number | null;
 }
 
 function rangeMs(range: Range): number {
@@ -84,13 +76,7 @@ function downsample<T extends { t: number }>(points: T[], bucketMs: number): T[]
 }
 
 export class MetricsService {
-  private readonly systemTimer: NodeJS.Timeout;
-
-  constructor(private readonly sysmon: SysMon) {
-    this.systemTimer = setInterval(() => {
-      this.sampleSystem().catch(() => {});
-    }, METRICS_SAMPLE_MS);
-    this.systemTimer.unref();
+  constructor() {
     this.cleanup();
   }
 
@@ -105,34 +91,12 @@ export class MetricsService {
     return files;
   }
 
-  private systemFiles(range: Range): string[] {
-    const files: string[] = [];
-    const now = new Date();
-    for (let i = 0; i < daysBack(range); i++) {
-      const d = new Date(now);
-      d.setDate(d.getDate() - i);
-      files.push(systemMetricsFile(localDay(d)));
-    }
-    return files;
-  }
-
   async sampleAccount(
     accountId: string,
     point: Omit<AccountPoint, 't'>,
   ): Promise<void> {
     const entry: AccountPoint = { t: Date.now(), ...point };
     await appendJsonl(accountPaths.metrics(accountId, localDay()), entry);
-  }
-
-  async sampleSystem(snapshot?: SystemSnapshot): Promise<void> {
-    const s = snapshot || this.sysmon.snapshot();
-    const entry: SystemPoint = {
-      t: Date.now(),
-      cpu_pct: s.cpu_pct,
-      mem_pct: s.mem_pct,
-      disk_pct: s.disk_pct,
-    };
-    await appendJsonl(systemMetricsFile(localDay()), entry);
   }
 
   async appendClaim(accountId: string, entry: {
@@ -161,16 +125,6 @@ export class MetricsService {
         instance_status: p.instance_status,
       })),
       claims,
-    };
-  }
-
-  async systemMetrics(range: Range = '24h'): Promise<SystemMetrics> {
-    const since = Date.now() - rangeMs(range);
-    const bucket = range === '7d' ? 30 * 60_000 : 5 * 60_000;
-    const points = downsample(parsePoints<SystemPoint>(this.systemFiles(range), since), bucket);
-    return {
-      range,
-      system: points.map((p) => ({ t: p.t, cpu_pct: p.cpu_pct, mem_pct: p.mem_pct, disk_pct: p.disk_pct })),
     };
   }
 
@@ -208,7 +162,6 @@ export class MetricsService {
         /* ignore */
       }
     };
-    cleanDir(dataPaths.systemMetricsDir, /^system-(\d{4})-(\d{2})-(\d{2})\.jsonl$/);
     try {
       for (const id of fs.readdirSync(dataPaths.accountsDir)) {
         cleanDir(path.join(dataPaths.accountsDir, id), /^metrics-(\d{4})-(\d{2})-(\d{2})\.jsonl$/);
@@ -219,6 +172,6 @@ export class MetricsService {
   }
 
   dispose(): void {
-    clearInterval(this.systemTimer);
+    /* 账号指标按需采样，无定时器 */
   }
 }

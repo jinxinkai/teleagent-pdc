@@ -21,37 +21,67 @@ export class Notifier implements NotifierLike {
 
   async send(title: string, content: string, ctx?: NotifyContext): Promise<{ ok: boolean; skipped?: boolean; error?: string }> {
     const cfg = this.cfg();
-    if (!cfg.enabled || !cfg.wecomWebhook) return { ok: false, skipped: true };
-    let url: URL;
-    try {
-      url = new URL(cfg.wecomWebhook);
-    } catch {
-      return { ok: false, error: 'webhook 不是有效 URL' };
-    }
-    if (url.protocol !== 'https:') return { ok: false, error: 'webhook 必须是 https' };
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          msgtype: 'text',
-          text: {
-            content: `【TeleAgent PDC】${title}\n${ctx?.accountName ? `账号：${ctx.accountName}\n` : ''}${content}`,
-          },
-        }),
-        signal: AbortSignal.timeout(10_000),
-      });
-      const json = (await res.json().catch(() => ({}))) as { errcode?: number; errmsg?: string };
-      if (json.errcode === 0) {
-        this.log.info('Notify', `已推送：${title}`, ctx);
-        return { ok: true };
+    if (!cfg.enabled) return { ok: false, skipped: true };
+    const text = `【TeleAgent PDC】${title}\n${ctx?.accountName ? `账号：${ctx.accountName}\n` : ''}${content}`;
+    const channels: Array<{ name: string; url: string; body: unknown; check: (json: Record<string, unknown>) => boolean }> = [
+      {
+        name: '企业微信',
+        url: cfg.wecomWebhook,
+        body: { msgtype: 'text', text: { content: text } },
+        check: (json) => Number(json.errcode) === 0,
+      },
+      {
+        name: '钉钉',
+        url: cfg.dingtalkWebhook,
+        body: { msgtype: 'text', text: { content: text } },
+        check: (json) => Number(json.errcode) === 0,
+      },
+      {
+        name: '飞书',
+        url: cfg.feishuWebhook,
+        body: { msg_type: 'text', content: { text } },
+        check: (json) => Number(json.code ?? json.StatusCode) === 0,
+      },
+    ];
+    const active = channels.filter((channel) => !!channel.url.trim());
+    if (!active.length) return { ok: false, skipped: true };
+
+    const errors: string[] = [];
+    let sent = 0;
+    for (const channel of active) {
+      let url: URL;
+      try {
+        url = new URL(channel.url);
+      } catch {
+        errors.push(`${channel.name}：URL 无效`);
+        continue;
       }
-      this.log.warn('Notify', `推送失败 errcode=${json.errcode} ${json.errmsg || ''}`, ctx);
-      return { ok: false, error: json.errmsg || `errcode=${json.errcode}` };
-    } catch (error) {
-      this.log.warn('Notify', `推送异常: ${(error as Error).message}`, ctx);
-      return { ok: false, error: (error as Error).message };
+      if (url.protocol !== 'https:') {
+        errors.push(`${channel.name}：必须是 https`);
+        continue;
+      }
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(channel.body),
+          signal: AbortSignal.timeout(10_000),
+        });
+        const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+        if (res.ok && channel.check(json)) {
+          sent++;
+          this.log.info('Notify', `已推送到${channel.name}：${title}`, ctx);
+        } else {
+          const reason = String(json.errmsg || json.msg || `HTTP ${res.status}`);
+          errors.push(`${channel.name}：${reason}`);
+          this.log.warn('Notify', `${channel.name}推送失败：${reason}`, ctx);
+        }
+      } catch (error) {
+        errors.push(`${channel.name}：${(error as Error).message}`);
+        this.log.warn('Notify', `${channel.name}推送异常：${(error as Error).message}`, ctx);
+      }
     }
+    return sent > 0 ? { ok: true } : { ok: false, error: errors.join('；') || '全部渠道推送失败' };
   }
 
   async event(

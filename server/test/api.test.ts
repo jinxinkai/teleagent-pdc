@@ -9,7 +9,6 @@ let app: Koa;
 let tmp = '';
 let manager: import('../src/accounts/manager').AccountManager;
 let logger: import('../src/logger').Logger;
-let sysmon: import('../src/platform/sysmon').SysMon;
 let metrics: import('../src/metrics').MetricsService;
 
 const auth = { user: 'admin', pass: 'test-pass' };
@@ -26,7 +25,6 @@ beforeAll(async () => {
 
   const { Logger } = await import('../src/logger');
   const { SettingsService } = await import('../src/settings');
-  const { SysMon } = await import('../src/platform/sysmon');
   const { MetricsService } = await import('../src/metrics');
   const { Notifier } = await import('../src/platform/notify');
   const { TaskQueue } = await import('../src/store/lock');
@@ -37,8 +35,7 @@ beforeAll(async () => {
   logger = new Logger();
   const settings = new SettingsService(logger);
   await settings.init();
-  sysmon = new SysMon();
-  metrics = new MetricsService(sysmon);
+  metrics = new MetricsService();
   const notifier = new Notifier(() => settings.notify(), logger);
   const queue = new TaskQueue(2);
   const panelAuth = new PanelAuth(
@@ -51,7 +48,6 @@ beforeAll(async () => {
     settings,
     logger,
     metrics,
-    sysmon,
     notifier,
     queue,
     manager,
@@ -64,7 +60,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await manager?.disposeAll();
-  sysmon?.dispose();
   metrics?.dispose();
   logger?.dispose();
   fs.rmSync(tmp, { recursive: true, force: true });
@@ -153,7 +148,6 @@ describe('multi-account isolation and compatibility API', () => {
     expect(res.body.auth.ok).toBe(true);
     expect(res.body.keepalive).toBeTruthy();
     expect(res.body.points).toBeTruthy();
-    expect(res.body.system).toBeTruthy();
     expect(res.body.scheduler).toBeTruthy();
     expect(res.body.accounts).toHaveLength(2);
     expect(res.body.account_id).toBeTruthy();

@@ -8,8 +8,6 @@ import type {
   PublicSettings,
   RestartPlan,
   ServiceStatusSnapshot,
-  SystemMetrics,
-  SystemSnapshot,
 } from '@shared/types';
 
 export class ApiError extends Error {
@@ -205,9 +203,6 @@ export const api = {
     if (params.search) q.set('search', params.search);
     return request<LogEntry[]>(`/api/logs?${q.toString()}`);
   },
-  system: () => request<SystemSnapshot>('/api/system'),
-  systemMetrics: (range: '24h' | '7d') =>
-    request<{ ok: true; metrics: SystemMetrics }>(`/api/system/metrics?range=${range}`),
   settings: () =>
     request<{ ok: true; settings: PublicSettings; panel: { user: string; auth_enabled: boolean; hint: boolean } }>(
       '/api/settings',

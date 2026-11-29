@@ -19,16 +19,20 @@
             </div>
             <div class="mt-4 space-y-3">
               <BaseToggle v-model="form.notify.enabled" label="启用通知" description="关闭后所有事件都不会推送" />
-              <BaseInput v-model="form.notify.webhook" label="企业微信 Webhook" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…" hint="已配置时留空保持不变" />
+              <BaseInput v-model="form.notify.wecom" label="企业微信 Webhook" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…" hint="留空保持不变" />
+              <BaseInput v-model="form.notify.dingtalk" label="钉钉 Webhook" placeholder="https://oapi.dingtalk.com/robot/send?access_token=…" hint="留空保持不变；机器人需开启关键词或加签" />
+              <BaseInput v-model="form.notify.feishu" label="飞书 Webhook" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/…" hint="留空保持不变" />
               <BaseInput v-model="form.notify.cooldownMin" label="冷却时间（分钟）" type="number" min="1" max="1440" />
+              <p class="text-[11px] text-slate">
+                已配置：企业微信 {{ settings?.notify.has_webhook ? '是' : '否' }} · 钉钉 {{ settings?.notify.has_dingtalk ? '是' : '否' }} · 飞书 {{ settings?.notify.has_feishu ? '是' : '否' }}
+              </p>
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <button v-if="settings?.notify.has_webhook" type="button" class="text-[11.5px] font-semibold text-danger hover:underline" @click="clearWebhook">清除已保存的 Webhook</button>
+                <button v-if="settings?.notify.has_webhook || settings?.notify.has_dingtalk || settings?.notify.has_feishu" type="button" class="text-[11.5px] font-semibold text-danger hover:underline" @click="clearWebhook">清除全部 Webhook</button>
                 <div class="ml-auto flex gap-2">
                   <BaseButton size="sm" variant="secondary" :loading="testing" @click="testNotify">发送测试</BaseButton>
                   <BaseButton size="sm" variant="primary" :loading="saving === 'notify'" @click="saveNotify">保存通知</BaseButton>
                 </div>
               </div>
-              <p v-if="settings?.notify.has_webhook" class="text-[11px] text-slate">当前已保存 Webhook：<span class="font-mono">已配置（隐藏）</span></p>
             </div>
           </section>
 
@@ -96,36 +100,20 @@
             </div>
           </div>
         </section>
-
-        <section class="card p-5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 class="flex items-center gap-2 text-[16px] font-semibold text-ink"><Activity class="h-4 w-4 text-signal" /> 部署机指标</h2>
-              <p class="mt-1 text-[12px] text-slate">{{ system?.hostname || '—' }} · {{ system?.platform || '—' }}</p>
-            </div>
-            <div class="flex rounded-button border border-hairline bg-cloud p-0.5">
-              <button v-for="r in (['24h','7d'] as const)" :key="r" type="button" class="rounded-[6px] px-2 py-1 text-[11px] font-semibold" :class="systemRange===r?'bg-paper text-ink shadow-sm':'text-slate'" @click="setSystemRange(r)">{{ r === '24h' ? '24h' : '7d' }}</button>
-            </div>
-          </div>
-          <EChart :option="systemChartOption" height="260px" class="mt-3" />
-        </section>
       </template>
     </div>
   </AppShell>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import type { EChartsOption } from 'echarts';
-import type { SystemMetrics, SystemSnapshot } from '@shared/types';
-import { Activity, Bell, Gauge, Save, SlidersHorizontal } from 'lucide-vue-next';
+import { Bell, Gauge, Save, SlidersHorizontal } from 'lucide-vue-next';
 import AppShell from '@/components/AppShell.vue';
 import BaseButton from '@/components/BaseButton.vue';
 import BaseInput from '@/components/BaseInput.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import BaseToggle from '@/components/BaseToggle.vue';
-import EChart from '@/components/EChart.vue';
 import StatusPill from '@/components/StatusPill.vue';
 import { api, ApiError } from '@/api/client';
 import { useSession } from '@/stores/session';
@@ -138,13 +126,10 @@ const saving = ref('');
 const testing = ref(false);
 const panel = reactive({ user: '', authEnabled: false });
 const settings = ref<Awaited<ReturnType<typeof api.settings>>['settings'] | null>(null);
-const system = ref<SystemSnapshot | null>(null);
-const systemMetrics = ref<SystemMetrics | null>(null);
-const systemRange = ref<'24h' | '7d'>('24h');
 const clearWebhookFlag = ref(false);
 
 const form = reactive({
-  notify: { enabled: false, webhook: '', cooldownMin: '30' },
+  notify: { enabled: false, wecom: '', dingtalk: '', feishu: '', cooldownMin: '30' },
   defaults: {
     keepalive: { enabled: true, refreshSec: '300' },
     points: { claim_time: '08:05', catchup_on_start: true, poll_minutes: '10' },
@@ -153,35 +138,13 @@ const form = reactive({
   },
 });
 
-const systemChartOption = computed<EChartsOption>(() => {
-  const points = systemMetrics.value?.system || [];
-  return {
-    color: ['#006bff', '#e55cff', '#0b3558'],
-    grid: { left: 12, right: 16, top: 28, bottom: 8, containLabel: true },
-    tooltip: { trigger: 'axis', backgroundColor: '#ffffff', borderColor: '#d4e0ed', textStyle: { color: '#0b3558', fontSize: 12 } },
-    legend: { top: 0, right: 0, icon: 'roundRect', itemWidth: 8, itemHeight: 8, textStyle: { color: '#476788', fontSize: 11 } },
-    xAxis: {
-      type: 'category',
-      boundaryGap: false,
-      data: points.map((p) => new Date(p.t).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })),
-      axisLine: { lineStyle: { color: '#d4e0ed' } },
-      axisTick: { show: false },
-      axisLabel: { color: '#a6bbd1', fontSize: 10 },
-    },
-    yAxis: { type: 'value', max: 100, splitLine: { lineStyle: { color: '#f0f3f8' } }, axisLabel: { color: '#a6bbd1', fontSize: 10, formatter: '{value}%' } },
-    series: [
-      { name: 'CPU', type: 'line', smooth: true, symbol: 'none', lineStyle: { width: 2 }, areaStyle: { opacity: 0.07 }, data: points.map((p) => p.cpu_pct) },
-      { name: '内存', type: 'line', smooth: true, symbol: 'none', lineStyle: { width: 2 }, areaStyle: { opacity: 0.05 }, data: points.map((p) => p.mem_pct) },
-      { name: '磁盘', type: 'line', smooth: true, symbol: 'none', lineStyle: { width: 1.5, type: 'dashed' }, data: points.map((p) => p.disk_pct) },
-    ],
-  };
-});
-
 function hydrate(): void {
   if (!settings.value) return;
   form.notify.enabled = settings.value.notify.enabled;
   form.notify.cooldownMin = String(settings.value.notify.cooldownMin);
-  form.notify.webhook = '';
+  form.notify.wecom = '';
+  form.notify.dingtalk = '';
+  form.notify.feishu = '';
   clearWebhookFlag.value = false;
   form.defaults.keepalive.enabled = settings.value.defaults.keepalive.enabled;
   form.defaults.keepalive.refreshSec = String(settings.value.defaults.keepalive.refreshSec);
@@ -204,27 +167,11 @@ async function load(): Promise<void> {
     panel.user = res.panel.user;
     panel.authEnabled = res.panel.auth_enabled;
     hydrate();
-    system.value = await api.system().catch(() => null);
-    await loadSystemMetrics();
   } catch (error) {
     toast.error('设置加载失败', error instanceof ApiError ? error.message : '请稍后重试');
   } finally {
     loading.value = false;
   }
-}
-
-async function loadSystemMetrics(): Promise<void> {
-  try {
-    systemMetrics.value = (await api.systemMetrics(systemRange.value)).metrics;
-  } catch {
-    systemMetrics.value = null;
-  }
-}
-
-async function setSystemRange(range: '24h' | '7d'): Promise<void> {
-  if (range === systemRange.value) return;
-  systemRange.value = range;
-  await loadSystemMetrics();
 }
 
 async function saveNotify(): Promise<void> {
@@ -236,8 +183,15 @@ async function saveNotify(): Promise<void> {
   saving.value = 'notify';
   try {
     const notify: Record<string, unknown> = { enabled: form.notify.enabled, cooldownMin: cooldown };
-    if (form.notify.webhook.trim()) notify.wecomWebhook = form.notify.webhook.trim();
-    if (clearWebhookFlag.value) notify.wecomWebhook = '';
+    const channels = [
+      ['wecomWebhook', form.notify.wecom],
+      ['dingtalkWebhook', form.notify.dingtalk],
+      ['feishuWebhook', form.notify.feishu],
+    ] as const;
+    for (const [key, value] of channels) {
+      if (clearWebhookFlag.value) notify[key] = '';
+      else if (value.trim()) notify[key] = value.trim();
+    }
     const res = await api.patchSettings({ notify });
     settings.value = res.settings;
     hydrate();
@@ -251,7 +205,9 @@ async function saveNotify(): Promise<void> {
 
 function clearWebhook(): void {
   clearWebhookFlag.value = true;
-  form.notify.webhook = '';
+  form.notify.wecom = '';
+  form.notify.dingtalk = '';
+  form.notify.feishu = '';
   toast.info('已标记清除', '点击「保存通知」后生效');
 }
 

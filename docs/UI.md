@@ -34,16 +34,16 @@ LoginView
   └─ 右侧登录卡（面板鉴权关闭时显示“开放访问”提示）
 
 AppShell
-  ├─ Topbar 64px：品牌 / 总览 / 日志 / 设置 / 账号切换 / 添加 / 用户菜单
+  ├─ Topbar 64px：品牌 / 总览 / 设置 / 账号切换 / 添加 / 用户菜单
   ├─ <main class="page"> 内容
   └─ 页脚：版本、在线状态、TA_OFFLINE
 
 OverviewView
   ├─ 离线提示
   ├─ 标题 + 刷新 / 添加
-  ├─ 4 个 StatCard：账号数 / 保活在线 / 今日领取 / 积分合计
-  ├─ 账号卡片网格（AccountCard）+ 虚线添加卡
-  └─ 部署机状态 + 系统负载 ECharts
+  ├─ 4 个 StatCard：云主机 / 保活中 / 需处理 / 今日积分
+  ├─ 云主机卡片网格（AccountCard）+ 虚线添加卡
+  └─ 右侧运行日志面板（全部 / 警告 / 错误，6 秒刷新）
 
 AccountView
   ├─ 返回 / 账号头（头像、名称、默认、运行状态、刷新、打开云电脑）
@@ -56,8 +56,7 @@ AccountView
   ├─ 配置：账号信息、自动续期、运行时配置、登录操作、危险删除
   └─ 日志：级别/搜索/自动刷新 + LogList
 
-LogsView：全局日志统计、账号/级别筛选、搜索、自动刷新
-SettingsView：通知、部署信息、新账号默认参数、系统指标
+SettingsView：通知（企业微信 / 钉钉 / 飞书）、部署信息、新账号默认参数
 ```
 
 ## 3. 组件
@@ -71,7 +70,7 @@ SettingsView：通知、部署信息、新账号默认参数、系统指标
 | `ConfirmDialog` | 危险操作二次确认，可要求输入 `RESET` 或账号名 |
 | `StatusPill` | neutral / blue / success / warning / danger + dot |
 | `StatCard` | 12px 大写标签、26px 数值、可选图标槽 |
-| `AccountCard` | 账号摘要、2x2 指标、默认星标、详情/打开/保活 |
+| `AccountCard` | 云主机状态、实例 ID、保活/换票/自愈、默认星标、打开云电脑/保活/详情 |
 | `AccountSwitcher` | 顶栏账号快速切换、默认标记、运行状态点 |
 | `EChart` | ECharts core 按需注册，ResizeObserver 自适应 |
 | `LogList` | 级别色块、时间、来源、账号、脱敏 message |
@@ -81,7 +80,7 @@ SettingsView：通知、部署信息、新账号默认参数、系统指标
 
 - 所有破坏性操作（删除账号、重置实例）必须二次确认；重置要求输入 `RESET`。
 - 所有异步按钮显示 loading，避免重复提交；后端另有 SingleFlight 兜底。
-- 账号详情每 5 秒轮询摘要；日志 tab 每 8 秒自动刷新；指标 30 秒刷新。
+- 账号详情每 5 秒轮询摘要；日志 tab 每 8 秒自动刷新；首页日志面板 6 秒刷新。
 - 表单只在首次加载/保存后 hydrate，轮询不会覆盖用户正在编辑的输入。
 - 离线模式显示黄色提示条，平台操作按钮仍可点但会返回明确错误，方便发现 UI 问题。
 - 空状态给出下一步动作（添加账号、刷新、去登录）。
