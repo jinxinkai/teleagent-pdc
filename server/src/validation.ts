@@ -15,6 +15,8 @@ export const notifySchema = z.object({
   enabled: z.boolean().default(false),
   wecomWebhook: z.string().trim().max(2048).default(''),
   dingtalkWebhook: z.string().trim().max(2048).default(''),
+  dingtalkSecret: z.string().trim().max(256).default(''),
+  dingtalkKeyword: z.string().trim().max(64).default(''),
   feishuWebhook: z.string().trim().max(2048).default(''),
   cooldownMin: z.coerce.number().int().min(1).max(1440).default(30),
 });

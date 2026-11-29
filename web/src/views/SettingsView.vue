@@ -20,11 +20,13 @@
             <div class="mt-4 space-y-3">
               <BaseToggle v-model="form.notify.enabled" label="启用通知" description="关闭后所有事件都不会推送" />
               <BaseInput v-model="form.notify.wecom" label="企业微信 Webhook" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…" hint="留空保持不变" />
-              <BaseInput v-model="form.notify.dingtalk" label="钉钉 Webhook" placeholder="https://oapi.dingtalk.com/robot/send?access_token=…" hint="留空保持不变；机器人需开启关键词或加签" />
+              <BaseInput v-model="form.notify.dingtalk" label="钉钉 Webhook" placeholder="https://oapi.dingtalk.com/robot/send?access_token=…" hint="留空保持不变" />
+              <BaseInput v-model="form.notify.dingtalkSecret" label="钉钉加签密钥" placeholder="SEC…" hint="留空保持不变；机器人安全设置选「加签」时填写" />
+              <BaseInput v-model="form.notify.dingtalkKeyword" label="钉钉自定义关键词" placeholder="例如 TeleAgent" hint="留空保持不变；机器人安全设置选「自定义关键词」时填写" />
               <BaseInput v-model="form.notify.feishu" label="飞书 Webhook" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/…" hint="留空保持不变" />
               <BaseInput v-model="form.notify.cooldownMin" label="冷却时间（分钟）" type="number" min="1" max="1440" />
               <p class="text-[11px] text-slate">
-                已配置：企业微信 {{ settings?.notify.has_webhook ? '是' : '否' }} · 钉钉 {{ settings?.notify.has_dingtalk ? '是' : '否' }} · 飞书 {{ settings?.notify.has_feishu ? '是' : '否' }}
+                已配置：企业微信 {{ settings?.notify.has_webhook ? '是' : '否' }} · 钉钉 {{ settings?.notify.has_dingtalk ? '是' : '否' }} · 加签 {{ settings?.notify.has_dingtalk_secret ? '是' : '否' }} · 关键词 {{ settings?.notify.has_dingtalk_keyword ? '是' : '否' }} · 飞书 {{ settings?.notify.has_feishu ? '是' : '否' }}
               </p>
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <button v-if="settings?.notify.has_webhook || settings?.notify.has_dingtalk || settings?.notify.has_feishu" type="button" class="text-[11.5px] font-semibold text-danger hover:underline" @click="clearWebhook">清除全部 Webhook</button>
@@ -129,7 +131,7 @@ const settings = ref<Awaited<ReturnType<typeof api.settings>>['settings'] | null
 const clearWebhookFlag = ref(false);
 
 const form = reactive({
-  notify: { enabled: false, wecom: '', dingtalk: '', feishu: '', cooldownMin: '30' },
+  notify: { enabled: false, wecom: '', dingtalk: '', dingtalkSecret: '', dingtalkKeyword: '', feishu: '', cooldownMin: '30' },
   defaults: {
     keepalive: { enabled: true, refreshSec: '300' },
     points: { claim_time: '08:05', catchup_on_start: true, poll_minutes: '10' },
@@ -144,6 +146,8 @@ function hydrate(): void {
   form.notify.cooldownMin = String(settings.value.notify.cooldownMin);
   form.notify.wecom = '';
   form.notify.dingtalk = '';
+  form.notify.dingtalkSecret = '';
+  form.notify.dingtalkKeyword = '';
   form.notify.feishu = '';
   clearWebhookFlag.value = false;
   form.defaults.keepalive.enabled = settings.value.defaults.keepalive.enabled;
@@ -186,6 +190,8 @@ async function saveNotify(): Promise<void> {
     const channels = [
       ['wecomWebhook', form.notify.wecom],
       ['dingtalkWebhook', form.notify.dingtalk],
+      ['dingtalkSecret', form.notify.dingtalkSecret],
+      ['dingtalkKeyword', form.notify.dingtalkKeyword],
       ['feishuWebhook', form.notify.feishu],
     ] as const;
     for (const [key, value] of channels) {
@@ -207,6 +213,8 @@ function clearWebhook(): void {
   clearWebhookFlag.value = true;
   form.notify.wecom = '';
   form.notify.dingtalk = '';
+  form.notify.dingtalkSecret = '';
+  form.notify.dingtalkKeyword = '';
   form.notify.feishu = '';
   toast.info('已标记清除', '点击「保存通知」后生效');
 }

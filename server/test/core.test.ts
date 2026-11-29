@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PanelAuth } from '../src/panel/auth';
 import { Power } from '../src/platform/power';
+import { dingtalkSignedUrl } from '../src/platform/notify';
 import type { Logger } from '../src/logger';
 
 const logger = { info() {}, warn() {}, error() {}, debug() {} } as unknown as Logger;
@@ -47,5 +48,16 @@ describe('Power plan normalization', () => {
       time: '04:30',
       weekday: 0,
     });
+  });
+});
+
+describe('Notify', () => {
+  it('signs DingTalk webhooks with timestamp + newline + secret', () => {
+    expect(dingtalkSignedUrl('https://oapi.dingtalk.com/robot/send?access_token=t', 'SECabc', 1700000000000)).toBe(
+      'https://oapi.dingtalk.com/robot/send?access_token=t&timestamp=1700000000000&sign=jcUpW0QmtKduN03n4JqQ0PBosVjqnM8gU7fIIvsDmCM%3D',
+    );
+    expect(dingtalkSignedUrl('https://oapi.dingtalk.com/robot/send?access_token=t', '')).toBe(
+      'https://oapi.dingtalk.com/robot/send?access_token=t',
+    );
   });
 });

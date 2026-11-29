@@ -25,7 +25,7 @@ export function defaultAppSettings(): AppSettings {
   return {
     version: 1,
     panel: { pass_hash: '' },
-    notify: { enabled: false, wecomWebhook: '', dingtalkWebhook: '', feishuWebhook: '', cooldownMin: DEFAULT_NOTIFY_COOLDOWN_MIN },
+    notify: { enabled: false, wecomWebhook: '', dingtalkWebhook: '', dingtalkSecret: '', dingtalkKeyword: '', feishuWebhook: '', cooldownMin: DEFAULT_NOTIFY_COOLDOWN_MIN },
     defaults: cloneDefaults(),
     api_base: process.env.TA_API_BASE || API_BASE_DEFAULT,
     task_concurrency: Number.parseInt(process.env.TA_TASK_CONCURRENCY || '2', 10) || 2,
@@ -110,6 +110,8 @@ export class SettingsService {
         enabled: this.current.notify.enabled,
         has_webhook: !!this.current.notify.wecomWebhook,
         has_dingtalk: !!this.current.notify.dingtalkWebhook,
+        has_dingtalk_secret: !!this.current.notify.dingtalkSecret,
+        has_dingtalk_keyword: !!this.current.notify.dingtalkKeyword,
         has_feishu: !!this.current.notify.feishuWebhook,
         cooldownMin: this.current.notify.cooldownMin,
       },

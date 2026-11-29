@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { NotifySettings } from '../../../shared/types';
 import type { Logger } from '../logger';
 import type { NotifierLike } from './keepalive';
@@ -5,6 +6,16 @@ import type { NotifierLike } from './keepalive';
 export interface NotifyContext {
   accountId?: string;
   accountName?: string;
+}
+
+/** 钉钉加签：timestamp + "\n" + secret 做 HmacSHA256 后 Base64，再拼到 URL 上。 */
+export function dingtalkSignedUrl(url: string, secret: string, timestamp = Date.now()): string {
+  if (!secret) return url;
+  const sign = crypto.createHmac('sha256', secret).update(`${timestamp}\n${secret}`).digest('base64');
+  const target = new URL(url);
+  target.searchParams.set('timestamp', String(timestamp));
+  target.searchParams.set('sign', sign);
+  return target.toString();
 }
 
 export class Notifier implements NotifierLike {
@@ -23,7 +34,9 @@ export class Notifier implements NotifierLike {
     const cfg = this.cfg();
     if (!cfg.enabled) return { ok: false, skipped: true };
     const text = `【TeleAgent PDC】${title}\n${ctx?.accountName ? `账号：${ctx.accountName}\n` : ''}${content}`;
-    const channels: Array<{ name: string; url: string; body: unknown; check: (json: Record<string, unknown>) => boolean }> = [
+    // 钉钉机器人如果用「自定义关键词」鉴权，正文必须包含该关键词。
+    const dingText = cfg.dingtalkKeyword ? `${text}\n${cfg.dingtalkKeyword}` : text;
+    const channels: Array<{ name: string; url: string; sign?: boolean; body: unknown; check: (json: Record<string, unknown>) => boolean }> = [
       {
         name: '企业微信',
         url: cfg.wecomWebhook,
@@ -33,7 +46,8 @@ export class Notifier implements NotifierLike {
       {
         name: '钉钉',
         url: cfg.dingtalkWebhook,
-        body: { msgtype: 'text', text: { content: text } },
+        sign: true,
+        body: { msgtype: 'text', text: { content: dingText } },
         check: (json) => Number(json.errcode) === 0,
       },
       {
@@ -51,7 +65,7 @@ export class Notifier implements NotifierLike {
     for (const channel of active) {
       let url: URL;
       try {
-        url = new URL(channel.url);
+        url = new URL(channel.sign ? dingtalkSignedUrl(channel.url, cfg.dingtalkSecret) : channel.url);
       } catch {
         errors.push(`${channel.name}：URL 无效`);
         continue;

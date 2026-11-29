@@ -19,7 +19,7 @@
 | 积分 | 余额刷新、每日自动领取、启动补跑、手动领取、领取历史、余额趋势、dayTask / welfare 接口诊断 |
 | 电源 | 每日 / 每周定时重启；平台重启、重置（RESET 二次确认）、取消排队；积分任务进行中自动跳过 |
 | 观测 | 账号级日志、首页运行日志面板、JSONL 持久化、请求指标采样 |
-| 通知 | 企业微信 / 钉钉 / 飞书机器人 Webhook、事件冷却、测试推送 |
+| 通知 | 企业微信 / 钉钉（支持加签与自定义关键词）/ 飞书机器人 Webhook、事件冷却、测试推送 |
 | 面板安全 | 面板密码 / Cookie 会话 / Basic Auth、登录失败限流、SameSite Cookie、Origin 校验 |
 | 部署 | GitHub Actions CI、GHCR 多架构镜像（amd64 + arm64）、Docker Compose、Windows 守护脚本 |
 

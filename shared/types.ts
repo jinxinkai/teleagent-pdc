@@ -160,6 +160,10 @@ export interface NotifySettings {
   enabled: boolean;
   wecomWebhook: string;
   dingtalkWebhook: string;
+  /** 钉钉加签密钥（SEC 开头），留空表示机器人只用了关键词或 IP 白名单 */
+  dingtalkSecret: string;
+  /** 钉钉自定义关键词，会附加到消息正文里 */
+  dingtalkKeyword: string;
   feishuWebhook: string;
   cooldownMin: number;
 }
@@ -188,6 +192,8 @@ export interface PublicSettings {
     enabled: boolean;
     has_webhook: boolean;
     has_dingtalk: boolean;
+    has_dingtalk_secret: boolean;
+    has_dingtalk_keyword: boolean;
     has_feishu: boolean;
     cooldownMin: number;
   };
