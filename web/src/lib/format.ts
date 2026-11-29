@@ -1,5 +1,5 @@
 import { instanceStatusText } from '@shared/constants';
-import type { KeepAliveState, RuntimeState } from '@shared/types';
+import type { KeepAliveState, KeepAliveStatus, RuntimeState } from '@shared/types';
 
 export type Tone = 'neutral' | 'blue' | 'success' | 'warning' | 'danger';
 
@@ -140,4 +140,24 @@ export async function copyText(text: string): Promise<boolean> {
 
 export function initialOf(name: string): string {
   return (name || '?').trim().slice(0, 1).toUpperCase();
+}
+
+/**
+ * 桌面连接票状态。平台只在 connect 时下发票据，票据有效期即云电脑可打开的时间窗口；
+ * 它不等同于实例电源状态，也不代表有人正连在桌面上。
+ */
+export function desktopTicket(
+  keepalive: KeepAliveStatus | null | undefined,
+): { tone: Tone; label: string; detail: string } {
+  if (!keepalive?.last_ticket_at) {
+    return { tone: 'neutral', label: '未连接', detail: '尚未取得连接票' };
+  }
+  const ttl = Number((keepalive.instance_info as Record<string, unknown> | null)?.connectTimeout);
+  const ttlMs = (Number.isFinite(ttl) && ttl > 0 ? ttl : 600) * 1000;
+  const leftMs = keepalive.last_ticket_at + ttlMs - Date.now();
+  if (leftMs <= 0) {
+    return { tone: 'warning', label: '已过期', detail: '连接票已过期，打开云电脑会重新取票' };
+  }
+  const minutes = Math.max(1, Math.floor(leftMs / 60000));
+  return { tone: 'success', label: '可打开', detail: `连接票剩 ${minutes} 分钟` };
 }

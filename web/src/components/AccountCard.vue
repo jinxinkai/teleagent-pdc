@@ -32,7 +32,10 @@
     <div class="mt-4 rounded-card border border-hairline bg-cloud/60 p-3.5">
       <div class="flex items-center justify-between gap-2">
         <span class="text-[11px] font-semibold uppercase tracking-wide text-slate">云主机</span>
-        <StatusPill :tone="instanceTone(account.keepalive.instance_status)" :label="instanceLabel(account.keepalive.instance_status)" />
+        <span class="flex items-center gap-1.5">
+          <StatusPill :tone="instanceTone(account.keepalive.instance_status)" :label="`实例${instanceLabel(account.keepalive.instance_status)}`" />
+          <StatusPill :tone="ticket.tone" :label="`桌面${ticket.label}`" />
+        </span>
       </div>
       <p class="mt-2 truncate font-mono text-[11px] text-slate">{{ account.keepalive.instance_id || '自动选择实例' }}</p>
       <div class="mt-3 grid grid-cols-3 divide-x divide-hairline text-center">
@@ -56,6 +59,7 @@
           服务{{ account.keepalive.service_status.ok ? '正常' : '异常' }}
         </span>
       </div>
+      <p class="mt-1 text-[10.5px] text-slate">桌面 {{ ticket.detail }}</p>
     </div>
 
     <p class="mt-3 flex items-center justify-between text-[11.5px] text-slate">
@@ -87,6 +91,7 @@ import { ChevronRight, MonitorPlay, Star, Zap } from 'lucide-vue-next';
 import type { AccountSummary } from '@shared/types';
 import StatusPill from './StatusPill.vue';
 import {
+  desktopTicket,
   fmtDays,
   fmtNumber,
   initialOf,
@@ -106,6 +111,7 @@ const gradients = [
   'linear-gradient(135deg, #14804a, #0099ff)',
 ];
 const gradient = computed(() => gradients[(props.index || 0) % gradients.length]);
+const ticket = computed(() => desktopTicket(props.account.keepalive));
 
 const claimedToday = computed(() => {
   const today = new Date();

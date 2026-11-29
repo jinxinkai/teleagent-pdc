@@ -145,10 +145,14 @@
               <div class="card-sm p-4">
                 <div class="flex items-center justify-between gap-2">
                   <h2 class="flex items-center gap-2 text-[14px] font-semibold text-ink"><Server class="h-4 w-4 text-signal" /> 实例与服务</h2>
-                  <StatusPill :tone="instanceTone(account.keepalive.instance_status)" :label="instanceLabel(account.keepalive.instance_status)" />
+                  <span class="flex items-center gap-1.5">
+                    <StatusPill :tone="instanceTone(account.keepalive.instance_status)" :label="`实例${instanceLabel(account.keepalive.instance_status)}`" />
+                    <StatusPill :tone="desktop.tone" :label="`桌面${desktop.label}`" />
+                  </span>
                 </div>
                 <dl class="mt-3 space-y-2 text-[12.5px]">
                   <div class="flex justify-between gap-3"><dt class="text-slate">实例 ID</dt><dd class="truncate font-mono text-[11px] text-ink">{{ account.keepalive.instance_id || '自动选择' }}</dd></div>
+                  <div class="flex justify-between gap-3"><dt class="text-slate">桌面连接</dt><dd class="font-medium text-ink">{{ desktop.detail }}</dd></div>
                   <div class="flex justify-between gap-3"><dt class="text-slate">服务状态</dt><dd class="font-medium text-ink">{{ serviceLabel }}</dd></div>
                   <div class="flex justify-between gap-3"><dt class="text-slate">最近检查</dt><dd class="font-medium text-ink">{{ service ? timeAgo(service.at) : '—' }}</dd></div>
                 </dl>
@@ -580,6 +584,7 @@ import { useAccounts } from '@/stores/accounts';
 import { api, ApiError, type PublicAccountConfig } from '@/api/client';
 import { toast } from '@/composables/toast';
 import {
+  desktopTicket,
   fmtDateTime,
   fmtDays,
   fmtNumber,
@@ -671,6 +676,8 @@ const instanceOptions = computed(() =>
     label: `${item.name || item.id}${item.status != null ? ` · ${instanceLabel(item.status)}` : ''}`,
   })),
 );
+const desktop = computed(() => desktopTicket(account.value?.keepalive));
+
 const serviceLabel = computed(() => {
   if (!service.value) return '—';
   if (!service.value.ok) return service.value.error || '异常';
