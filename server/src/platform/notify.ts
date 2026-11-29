@@ -87,7 +87,9 @@ export class Notifier implements NotifierLike {
           this.log.info('Notify', `已推送到${channel.name}：${title}`, ctx);
         } else {
           const reason = String(json.errmsg || json.msg || `HTTP ${res.status}`);
-          errors.push(`${channel.name}：${reason}`);
+          // 310000 多为加签密钥与 Webhook 不属于同一机器人，直接点出来省得排查。
+          const hint = channel.name === '钉钉' && String(json.errcode) === '310000' ? '（请确认加签密钥与 Webhook 来自同一个机器人）' : '';
+          errors.push(`${channel.name}：${reason}${hint}`);
           this.log.warn('Notify', `${channel.name}推送失败：${reason}`, ctx);
         }
       } catch (error) {
