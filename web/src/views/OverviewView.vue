@@ -145,6 +145,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router';
 import { AlertTriangle, Coins, FlaskConical, LockKeyhole, MonitorPlay, Plus, RefreshCw, UserRound, Zap } from 'lucide-vue-next';
 import type { AccountSummary, LogEntry } from '@shared/types';
+import { RUNNING_STATUSES } from '@shared/constants';
 import AppShell from '@/components/AppShell.vue';
 import AccountCard from '@/components/AccountCard.vue';
 import BaseButton from '@/components/BaseButton.vue';
@@ -192,13 +193,14 @@ const sortedAccounts = computed(() =>
     return a.name.localeCompare(b.name, 'zh-CN');
   }),
 );
-const runningCount = computed(() => accounts.state.accounts.filter((item) => item.keepalive.instance_status === 4).length);
+const isRunning = (status: number | null | undefined): boolean => status != null && RUNNING_STATUSES.has(status);
+const runningCount = computed(() => accounts.state.accounts.filter((item) => isRunning(item.keepalive.instance_status)).length);
 const onlineCount = computed(() => accounts.state.accounts.filter((item) => item.keepalive.state === 'online').length);
 const keepaliveEnabledCount = computed(() => accounts.state.accounts.filter((item) => item.keepalive.enabled).length);
 const attentionCount = computed(
   () =>
     accounts.state.accounts.filter(
-      (item) => item.enabled && (!item.auth.ok || item.runtime === 'error' || item.keepalive.instance_status !== 4),
+      (item) => item.enabled && (!item.auth.ok || item.runtime === 'error' || !isRunning(item.keepalive.instance_status)),
     ).length,
 );
 const totalBalance = computed(() => {
