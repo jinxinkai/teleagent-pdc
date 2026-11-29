@@ -1,0 +1,147 @@
+import http from 'node:http';
+import https from 'node:https';
+import { URL } from 'node:url';
+
+export const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/137.0.0.0';
+
+export const httpsAgent = new https.Agent({
+  keepAlive: true,
+  maxSockets: 24,
+  maxFreeSockets: 8,
+  timeout: 30_000,
+});
+
+export class PlatformError extends Error {
+  readonly status: number;
+  readonly code: string | number | null;
+  readonly authExpired: boolean;
+
+  constructor(message: string, options: { status?: number; code?: string | number | null; authExpired?: boolean } = {}) {
+    super(message);
+    this.name = 'PlatformError';
+    this.status = options.status ?? 0;
+    this.code = options.code ?? null;
+    this.authExpired = options.authExpired ?? false;
+  }
+}
+
+export interface RequestOptions {
+  base: string;
+  path: string;
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  token?: string | null;
+  body?: unknown;
+  headers?: Record<string, string>;
+  timeoutMs?: number;
+}
+
+export interface RequestResult {
+  status: number;
+  headers: http.IncomingHttpHeaders;
+  text: string;
+  json: unknown;
+}
+
+export function joinUrl(base: string, pathname: string): string {
+  const baseUrl = new URL(base);
+  const basePath = baseUrl.pathname.replace(/\/+$/, '');
+  const suffix = pathname.startsWith('/') ? pathname : `/${pathname}`;
+  return `${baseUrl.origin}${basePath}${suffix}`;
+}
+
+export function requestRaw(options: RequestOptions): Promise<RequestResult> {
+  const url = new URL(joinUrl(options.base, options.path));
+  const method = options.method || 'GET';
+  const data = options.body === undefined ? null : JSON.stringify(options.body);
+  const headers: Record<string, string> = {
+    'User-Agent': UA,
+    Accept: 'application/json, text/plain, */*',
+    Origin: url.origin,
+    Referer: `${url.origin}/teleagent`,
+    'X-Client-Platform': 'web',
+    ...(options.headers || {}),
+  };
+  if (data) {
+    headers['Content-Type'] = headers['Content-Type'] || 'application/json';
+    headers['Content-Length'] = String(Buffer.byteLength(data));
+  }
+  if (options.token) headers.Cookie = `operationToken=${options.token}`;
+
+  return new Promise((resolve, reject) => {
+    const req = https.request(
+      {
+        hostname: url.hostname,
+        port: url.port || 443,
+        path: url.pathname + url.search,
+        method,
+        headers,
+        agent: httpsAgent,
+        timeout: options.timeoutMs ?? 20_000,
+      },
+      (res) => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk: string) => {
+          text += chunk;
+          if (text.length > 4_000_000) {
+            req.destroy(new Error('响应过大'));
+          }
+        });
+        res.on('end', () => {
+          let json: unknown = null;
+          try {
+            json = text ? JSON.parse(text) : null;
+          } catch {
+            json = null;
+          }
+          resolve({ status: res.statusCode || 0, headers: res.headers, text, json });
+        });
+      },
+    );
+    req.on('timeout', () => req.destroy(new Error('请求超时')));
+    req.on('error', (error) => {
+      const code = (error as NodeJS.ErrnoException).code;
+      reject(new PlatformError(code ? `网络错误 ${code}` : error.message));
+    });
+    if (data) req.write(data);
+    req.end();
+  });
+}
+
+export async function requestJson<T = unknown>(options: RequestOptions): Promise<T> {
+  const res = await requestRaw(options);
+  const body = res.json as Record<string, unknown> | null;
+  const code = body && typeof body === 'object' ? (body.code as string | number | undefined) : undefined;
+  const errObj = body && typeof body === 'object' ? (body.error as { code?: string | number; message?: string } | undefined) : undefined;
+
+  if (res.status === 401 || String(code) === '4001' || String(errObj?.code) === '4001') {
+    throw new PlatformError('云端登录已失效，请重新登录', { status: res.status, code: code ?? 4001, authExpired: true });
+  }
+  if (res.status < 200 || res.status >= 300) {
+    throw new PlatformError(errObj?.message || `HTTP ${res.status}`, { status: res.status, code: code ?? errObj?.code ?? null });
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new PlatformError('接口响应格式异常', { status: res.status });
+  }
+  if (code !== undefined && !['0', '200'].includes(String(code))) {
+    throw new PlatformError(errObj?.message || `接口返回 code=${code}`, { status: res.status, code });
+  }
+  if (errObj && errObj.code !== undefined && String(errObj.code) !== '0') {
+    throw new PlatformError(errObj.message || `接口返回错误 code=${errObj.code}`, { status: res.status, code: errObj.code });
+  }
+  return body as T;
+}
+
+export function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export function humanAgo(ts: number | null | undefined): string | null {
+  if (!ts) return null;
+  const s = Math.floor((Date.now() - ts) / 1000);
+  if (s < 5) return '刚刚';
+  if (s < 60) return `${s} 秒前`;
+  if (s < 3600) return `${Math.floor(s / 60)} 分钟前`;
+  if (s < 86400) return `${Math.floor(s / 3600)} 小时前`;
+  return `${Math.floor(s / 86400)} 天前`;
+}

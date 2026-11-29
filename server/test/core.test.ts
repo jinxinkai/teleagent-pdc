@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { PanelAuth } from '../src/panel/auth';
+import { Power } from '../src/platform/power';
+import type { Logger } from '../src/logger';
+
+const logger = { info() {}, warn() {}, error() {}, debug() {} } as unknown as Logger;
+
+describe('PanelAuth', () => {
+  it('verifies the configured username/password and signs cookies', () => {
+    process.env.TA_PANEL_USER = 'admin';
+    process.env.TA_PANEL_PASSWORD = 'secret-pass';
+    delete process.env.TA_PANEL_PASSWORD_HASH;
+    const auth = new PanelAuth({ log: logger }, logger);
+    expect(auth.enabled).toBe(true);
+    expect(auth.verifyLogin('admin', 'secret-pass').ok).toBe(true);
+    expect(auth.verifyLogin('admin', 'wrong').ok).toBe(false);
+
+    const ctx = { secure: false } as never;
+    const cookie = auth.issueCookie(ctx);
+    const pair = cookie.split(';')[0]!;
+    const request = { headers: { cookie: pair }, path: '/api/accounts', method: 'GET', secure: false } as never;
+    expect(auth.verifyRequest(request)).toBe(true);
+  });
+
+  it('rate limits repeated failures', () => {
+    process.env.TA_PANEL_USER = 'admin';
+    process.env.TA_PANEL_PASSWORD = 'another-pass';
+    const auth = new PanelAuth({ log: logger }, logger);
+    for (let i = 0; i < 8; i++) auth.verifyLogin('admin', `bad-${i}`);
+    const result = auth.verifyLogin('admin', 'another-pass');
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain('尝试次数过多');
+  });
+});
+
+describe('Power plan normalization', () => {
+  it('keeps valid plans and clamps invalid values', () => {
+    expect(Power.normalizePlan({ enabled: true, mode: 'weekly', time: '03:20', weekday: 2 })).toEqual({
+      enabled: true,
+      mode: 'weekly',
+      time: '03:20',
+      weekday: 2,
+    });
+    expect(Power.normalizePlan({ enabled: 1 as never, mode: 'other' as never, time: '99:99', weekday: 9 })).toEqual({
+      enabled: true,
+      mode: 'daily',
+      time: '04:30',
+      weekday: 0,
+    });
+  });
+});

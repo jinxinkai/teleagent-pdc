@@ -1,0 +1,16 @@
+.git
+.github
+node_modules
+dist
+data
+coverage
+.env
+.env.*
+!.env.example
+*.log
+.tmp*
+.vscode
+.idea
+DESIGN.md
+docs
+README.md

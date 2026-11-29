@@ -1,0 +1,23 @@
+# Runtime data (accounts, JWT, logs, metrics) - NEVER commit
+data/
+# Dependencies / build output
+node_modules/
+dist/
+# Local env / secrets
+.env
+.env.local
+*.local
+# Test / coverage
+coverage/
+.vitest/
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+# Temporary logs
+*.log
+.start.err
+.tmp*/
+.tmp-*
