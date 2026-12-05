@@ -25,6 +25,8 @@ export const defaultsSchema = z.object({
   keepalive: z.object({
     enabled: z.boolean().default(true),
     refreshSec: z.coerce.number().int().min(60).max(86400).default(300),
+    relay: z.boolean().default(true),
+    relayPingSec: z.coerce.number().int().min(10).max(600).default(30),
   }),
   points: z.object({
     claim_time: claimTimeSchema.default('08:05'),
@@ -70,6 +72,8 @@ export const accountConfigSchema = z.object({
     enabled: z.boolean().default(true),
     mode: z.enum(['ticket', 'claim']).default('ticket'),
     refreshSec: z.coerce.number().int().min(60).max(86400).default(300),
+    relay: z.boolean().default(true),
+    relayPingSec: z.coerce.number().int().min(10).max(600).default(30),
   }),
   points: z.object({
     claim_time: claimTimeSchema.default('08:05'),
@@ -94,6 +98,8 @@ export const accountConfigPatchSchema = z.object({
     .object({
       enabled: z.boolean().optional(),
       refreshSec: z.coerce.number().int().min(60).max(86400).optional(),
+      relay: z.boolean().optional(),
+      relayPingSec: z.coerce.number().int().min(10).max(600).optional(),
     })
     .optional(),
   points: z

@@ -133,6 +133,8 @@
                   <div class="flex justify-between gap-3"><dt class="text-slate">配置</dt><dd class="font-medium text-ink">{{ account.keepalive.enabled ? '已启用' : '已关闭' }} · 每 {{ account.keepalive.refresh_sec }} 秒</dd></div>
                   <div class="flex justify-between gap-3"><dt class="text-slate">最近换票</dt><dd class="font-medium text-ink">{{ account.keepalive.last_ticket_text || '尚未换票' }}</dd></div>
                   <div class="flex justify-between gap-3"><dt class="text-slate">心跳 / 自愈</dt><dd class="font-medium text-ink">{{ account.keepalive.heartbeats }} / {{ account.keepalive.healed }}</dd></div>
+                  <div class="flex justify-between gap-3"><dt class="text-slate">休眠判读</dt><dd class="font-medium text-ink">{{ hibernationLabel(account.keepalive.hibernation, account.keepalive.instance_status_reason) }}</dd></div>
+                  <div class="flex justify-between gap-3"><dt class="text-slate">云端会话</dt><dd class="flex items-center gap-1.5 font-medium text-ink"><StatusPill :tone="relayTone(account.keepalive.relay_state)" :label="relayLabel(account.keepalive.relay_state)" /><span v-if="account.keepalive.relay_bound_at" class="text-[11px] text-slate">{{ timeAgo(account.keepalive.relay_bound_at) }}</span></dd></div>
                   <div class="flex justify-between gap-3"><dt class="text-slate">下次执行</dt><dd class="font-medium text-ink">{{ account.keepalive.next_at ? timeAgo(account.keepalive.next_at) : '—' }}</dd></div>
                 </dl>
                 <div class="mt-4 flex flex-wrap gap-2">
@@ -300,6 +302,8 @@
                 <div class="mt-4 space-y-3">
                   <BaseToggle v-model="keepaliveForm.enabled" label="启用自动保活" description="掉线时自动调用 start 拉起，并持续换票" />
                   <BaseInput v-model="keepaliveForm.refreshSec" label="保活间隔（秒，最小 60）" type="number" min="60" max="86400" />
+                  <BaseToggle v-model="keepaliveForm.relay" label="云端会话保活（新机制）" description="保持平台云中继 WebSocket 绑定，向云端表明桌面会话活跃" />
+                  <BaseInput v-model="keepaliveForm.relayPingSec" label="中继心跳（秒）" type="number" min="10" max="600" hint="与平台 5 秒心跳兼容，默认 30 秒" />
                   <BaseInput v-model="configForm.keepalive.mode" label="保活模式" disabled hint="ticket：换票 + 心跳；claim：仅保留兼容配置" />
                 </div>
                 <div class="mt-4 flex flex-wrap justify-end gap-2">
@@ -588,11 +592,14 @@ import {
   fmtDateTime,
   fmtDays,
   fmtNumber,
+  hibernationLabel,
   initialOf,
   instanceLabel,
   instanceTone,
   keepaliveLabel,
   keepaliveTone,
+  relayLabel,
+  relayTone,
   runtimeLabel,
   runtimeTone,
   timeAgo,
@@ -647,10 +654,10 @@ const tokenError = ref('');
 const metaForm = reactive({ name: '', enabled: true });
 const authForm = reactive({ autoRelogin: true, reloginDays: '7', tokenFile: '' });
 const pointsForm = reactive({ claim_time: '08:05', poll_minutes: '10', catchup_on_start: true });
-const keepaliveForm = reactive({ enabled: true, refreshSec: '300' });
+const keepaliveForm = reactive({ enabled: true, refreshSec: '300', relay: true, relayPingSec: '30' });
 const planForm = reactive({ enabled: false, mode: 'daily', time: '04:30', weekday: '0' });
 const configForm = reactive({
-  keepalive: { enabled: true, mode: 'ticket', refreshSec: '300' },
+  keepalive: { enabled: true, mode: 'ticket', refreshSec: '300', relay: true, relayPingSec: '30' },
   points: { claim_time: '08:05', poll_minutes: '10', catchup_on_start: true },
 });
 const loginForm = reactive({ account: '', password: '', remember: true });
@@ -777,6 +784,7 @@ function hydrate(acc: AccountSummary): void {
   pointsForm.catchup_on_start = acc.scheduler.catchup_on_start;
   keepaliveForm.enabled = acc.keepalive.enabled;
   keepaliveForm.refreshSec = String(acc.keepalive.refresh_sec || 300);
+  keepaliveForm.relay = acc.keepalive.relay_state !== 'off';
   planForm.enabled = acc.power.restart_plan.enabled;
   planForm.mode = acc.power.restart_plan.mode;
   planForm.time = acc.power.restart_plan.time;
@@ -788,6 +796,10 @@ function hydrateConfig(cfg: PublicAccountConfig): void {
   configForm.keepalive.enabled = cfg.keepalive.enabled;
   configForm.keepalive.mode = cfg.keepalive.mode;
   configForm.keepalive.refreshSec = String(cfg.keepalive.refreshSec);
+  configForm.keepalive.relay = cfg.keepalive.relay;
+  configForm.keepalive.relayPingSec = String(cfg.keepalive.relayPingSec);
+  keepaliveForm.relay = cfg.keepalive.relay;
+  keepaliveForm.relayPingSec = String(cfg.keepalive.relayPingSec);
   configForm.points.claim_time = cfg.points.claim_time;
   configForm.points.poll_minutes = String(cfg.points.poll_minutes);
   configForm.points.catchup_on_start = cfg.points.catchup_on_start;
@@ -1096,10 +1108,15 @@ async function saveKeepalive(): Promise<void> {
     toast.error('保存失败', '保活间隔应为 60-86400 秒');
     return;
   }
+  const relayPingSec = Number(keepaliveForm.relayPingSec);
+  if (!Number.isFinite(relayPingSec) || relayPingSec < 10 || relayPingSec > 600) {
+    toast.error('保存失败', '中继心跳应为 10-600 秒');
+    return;
+  }
   saving.value = 'keepalive';
   try {
     const res = await api.patchConfig(id.value, {
-      keepalive: { enabled: keepaliveForm.enabled, refreshSec },
+      keepalive: { enabled: keepaliveForm.enabled, refreshSec, relay: keepaliveForm.relay, relayPingSec },
     });
     config.value = res.config;
     account.value = res.account;

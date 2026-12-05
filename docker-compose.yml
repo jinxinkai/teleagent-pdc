@@ -34,3 +34,32 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+  desktop-session:
+    build:
+      context: ./keeper
+    image: ${TA_KEEPER_IMAGE:-teleagent-desktop-session:latest}
+    container_name: teleagent-desktop-session
+    restart: unless-stopped
+    init: true
+    depends_on:
+      teleagent-pdc:
+        condition: service_healthy
+    environment:
+      TA_BASE: http://teleagent-pdc:8590
+      TA_PANEL_USER: ${TA_PANEL_USER:-}
+      TA_PANEL_PASSWORD: ${TA_PANEL_PASSWORD:-}
+      HOLD_SEC: ${KEEPER_HOLD_SEC:-2700}
+      GAP_SEC: ${KEEPER_GAP_SEC:-30}
+      MAX_CONCURRENCY: ${KEEPER_CONCURRENCY:-4}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - ./data/desktop-session:/var/log/keeper
+    shm_size: 1gb
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

@@ -126,7 +126,72 @@ Accept: application/json, text/plain, */*
 - 所有平台写操作（restart/rebuild/cancel）都需要登录态；未登录时返回 400/401，不盲目重试。
 - 本项目不会在日志中输出 token/cookie/password；`Logger.redact` 会脱敏 `operationToken`、`password`、Cookie、`connectURL`。
 
-## 7. 本地复核清单
+## 8. 2026-12 保活机制复核（新）
+
+旧实现只做 `refresh + connect 换票 + heartbeat`，票一直有效，云电脑仍会约 21–24 小时进入 `status=3`。结合官方文档与页面实测，新的判定不在 TeleAgent 实例接口，而在**天翼云桌面侧的“客户端是否连着”**。
+
+### 8.1 官方规则
+
+- 政企版 / OpenClaw：<https://www.ctyun.cn/document/10027004/11092383>
+- 公众版：<https://www.ctyun.cn/document/10026992/11092362>
+
+要点：
+
+| 版本 | 规则 |
+| --- | --- |
+| 公众版 | 断开连接 1 小时后休眠，休眠/关机策略按 24 小时档执行 |
+| 政企版 | 由管理员策略决定，常见为定时关机 |
+| 免费 OpenClaw | 断开连接 3 天后关机；**每次云任务延长 3 小时**；存在定时任务时保持开机至任务完成 |
+
+结论：**换票不算“连接”**。必须让天翼云侧看到一个真实的 Web/客户端会话。
+
+### 8.2 实例状态补充
+
+`instance/list` 的 `data[].statusReason`：
+
+| statusReason | 含义 |
+| --- | --- |
+| 10 | 已休眠（hibernated） |
+| 12 | 资源已回收（recycled） |
+
+`hibernationState(status, reason)`（`shared/constants.ts`）把 `status=3` 细分为 `hibernated` / `recycled`：前者调用 `instance/start` 拉起，后者调用 `instance/create` 重新分配（`instance/create` 请求体为 `{}`，响应可能是 `{data:{id,...}}`，按空 body 兼容）。
+
+### 8.3 云端中继 WebSocket（TeleAgent 侧）
+
+前端进入云电脑时会连接：
+
+```
+wss://agent.teleai.com.cn/superCowork/sapi/ws
+→ {"id":"bind-<ts>","type":"bind_request","role":"mobile","hostId":"<instanceId>",
+   "clientId":"web-<instanceId>","timestamp":...,"fromRole":"web","toRole":"cloud_desktop","token":"<JWT>"}
+← {"type":"bind_request_ack","resp_result":{"code":0}}
+← {"type":"peer_status","payload":{"deviceType":"desktop","online":false}}
+```
+
+`server/src/platform/relay.ts` 实现该绑定：30s WS ping、指数退避重连、`unbind_notify`/`connection_replaced` 处理。它证明“平台侧会话在线”，但**不能替代天翼云侧的桌面连接**——实测绑定后 `peer_status.online` 仍为 `false`（云桌面里的 TeleAgent agent 未启动）。
+
+### 8.4 天翼云 fullview 与 CLINK
+
+`instance/connect` 返回的 `connectURL` 是 `https://pc.ctyun.cn/#/fullview?token=...`，**一次性**。打开后：
+
+1. `POST https://desk.ctyun.cn:8810/api/auth/client/negotiationEncKey` 协商临时密钥（`certData` 为客户端 RSA 公钥，返回 `encKey`/`encData`）；
+2. `POST /api/desktop/client/getConnectDataByToken` 用一次性 token 换连接数据；
+3. 建立 6 条 CLINK WebSocket：`wss://<region>-deskmgr.ctyun.cn:9011/clinkProxy/<desktopId>/{MAIN,DISPLAY,INPUTS,CURSOR,PLAYBACK,DATA}`；
+4. MAIN 通道约 5 秒一次心跳，`/api/desktop/client/state` 约 3 分钟一次（签名失败返回 40011 不影响会话）。
+
+因此“保活”= 周期性打开 fullview 并保持 CLINK 连接。仓库新增：
+
+- `keeper/desktop-session.js`：Playwright（Chromium headless）按账号取新票 → 打开 fullview → 保持 `HOLD_SEC` → 关闭重连；每 15s 发送轻量鼠标移动，避免桌面锁屏。
+- `docker-compose.yml` 的 `desktop-session` 服务（`mcr.microsoft.com/playwright:v1.49.1-noble`，arm64 可用，4 账号实测约 1.2 核 / 1.3 GiB）。
+- `scripts/observe-status.sh`：每分钟采样 `/api/accounts`，输出 `data/observe/status-YYYYMMDD.csv` 与 `raw.jsonl`，用于长周期观察是否再出现 `status=3`。
+
+### 8.5 仍未闭环的部分
+
+- 云任务（`ais.rpc` / `hello/start/data` 帧）需要桌面内 TeleAgent agent 在线，当前测试账号 `peer_status.online=false`，尚未实现任务下发，因此“每次任务延长 3 小时”这条规则暂未用上。
+- fullview token 一次性且有时效，keeper 每轮都通过 `POST /api/accounts/:id/desktop/open` 重新取票；取票失败会退避重试。
+- 天翼云若调整 CLINK 子协议，keeper 需同步升级 Playwright/Chromium 版本。
+
+## 9. 本地复核清单
 
 ```bash
 # 1. 离线模式只验证 UI / 多账号隔离

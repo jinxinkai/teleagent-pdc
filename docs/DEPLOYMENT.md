@@ -93,6 +93,38 @@ docker inspect --format '{{.Architecture}}' ghcr.io/jinxinkai/teleagent-pdc:late
 docker buildx build --platform linux/arm64 -t teleagent-pdc:arm64 --load .
 ```
 
+### desktop-session（天翼云桌面会话保活）
+
+`docker-compose.yml` 里还有一个 `desktop-session` 服务，用来真正打开云电脑并保持 CLINK 连接。天翼云按“是否还有客户端连着桌面”判定活跃，只换票不会阻止休眠。
+
+- 镜像：`mcr.microsoft.com/playwright:v1.49.1-noble` + `keeper/`（Playwright Chromium headless）。
+- 依赖 `teleagent-pdc` 健康后启动，通过 `POST /api/accounts/:id/desktop/open` 每轮取新的一次性 fullview 链接。
+- 需要能访问 `pc.ctyun.cn`、`desk.ctyun.cn:8810`、`*-deskmgr.ctyun.cn:9011`。
+- 资源：4 个账号约 1.2 核 CPU、1.3 GiB 内存；账号更多时调 `KEEPER_CONCURRENCY`。
+
+可调环境变量：
+
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `KEEPER_HOLD_SEC` | `2700` | 每次连接保持时长（秒），应小于平台的 1 小时空闲阈值 |
+| `KEEPER_GAP_SEC` | `30` | 断开后重新连接的间隔 |
+| `KEEPER_CONCURRENCY` | `4` | 同时保持的桌面会话数 |
+| `ONLY_ACCOUNTS` | 空 | 逗号分隔的账号名/ID，仅保活这些账号 |
+
+> 同一天翼云桌面同时只建议保留一个客户端。若某个账号平时有人手动使用，请用 `ONLY_ACCOUNTS` 排除，避免互相顶替。
+
+```bash
+docker compose logs -f --tail=50 desktop-session
+curl -s -u admin:pass http://127.0.0.1:8590/api/accounts | jq '.accounts[].keepalive | {relay_state,hibernation}'
+```
+
+`scripts/observe-status.sh` 可做长周期观察（每分钟写入 `data/observe/status-YYYYMMDD.csv`）：
+
+```bash
+nohup scripts/observe-status.sh >/dev/null 2>&1 &
+tail -f data/observe/status-$(date +%Y%m%d).csv
+```
+
 ## 3. 裸机 / Windows
 
 ```bash

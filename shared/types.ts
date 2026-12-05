@@ -36,6 +36,9 @@ export interface InstanceInfo {
 
 export type KeepAliveState = 'off' | 'starting' | 'online' | 'healing' | 'error';
 
+export type HibernationState = 'hibernated' | 'recycled' | null;
+export type RelayState = 'off' | 'connecting' | 'bound' | 'error';
+
 export interface ServiceStatusSnapshot {
   ok: boolean;
   at: number;
@@ -51,12 +54,18 @@ export interface KeepAliveStatus {
   instance_id: string | null;
   instance_status: number | null;
   instance_status_text: string | null;
+  instance_status_reason: number | null;
+  hibernation: HibernationState;
   instance_info: InstanceInfo | null;
   last_ticket_at: number | null;
   last_ticket_text: string | null;
   cycles: number;
   healed: number;
   heartbeats: number;
+  relay_state: RelayState;
+  relay_bound_at: number | null;
+  relay_peer_online: boolean | null;
+  relay_error: string | null;
   service_status: ServiceStatusSnapshot | null;
   last_error: string | null;
   started_at: number | null;
@@ -121,6 +130,10 @@ export interface AccountConfig {
     enabled: boolean;
     mode: 'ticket' | 'claim';
     refreshSec: number;
+    /** 保持 TeleAgent 云端中继会话（新保活机制，默认开启） */
+    relay: boolean;
+    /** 中继 WebSocket ping 间隔（秒） */
+    relayPingSec: number;
   };
   points: {
     claim_time: string;
@@ -172,6 +185,8 @@ export interface AccountDefaults {
   keepalive: {
     enabled: boolean;
     refreshSec: number;
+    relay: boolean;
+    relayPingSec: number;
   };
   points: {
     claim_time: string;

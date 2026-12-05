@@ -91,7 +91,12 @@ curl -u admin:password \
 ```json
 {
   "auth": { "autoRelogin": true, "reloginDays": 7, "tokenFile": "" },
-  "keepalive": { "enabled": true, "refreshSec": 300 },
+  "keepalive": {
+    "enabled": true,
+    "refreshSec": 300,
+    "relay": true,
+    "relayPingSec": 30
+  },
   "points": { "claim_time": "08:05", "catchup_on_start": true, "poll_minutes": 10 },
   "power": {
     "restart_plan": { "enabled": false, "mode": "daily", "time": "04:30", "weekday": 0 }
@@ -99,6 +104,13 @@ curl -u admin:password \
   "instance_id": ""
 }
 ```
+
+`keepalive` 新增字段：
+
+| 字段 | 默认 | 说明 |
+| --- | --- | --- |
+| `relay` | `true` | 保持 TeleAgent 云端中继 WebSocket 绑定（`wss://agent.teleai.com.cn/superCowork/sapi/ws`） |
+| `relayPingSec` | `30` | 中继 WS ping 间隔，10–600 秒 |
 
 `auth.account/passwordEnc` 只能通过登录接口写入，不可通过此接口修改。
 
@@ -120,7 +132,7 @@ curl -u admin:password \
 | POST | `/api/accounts/:id/keepalive/toggle` | 切换启停，返回 `{enabled,account}` |
 | POST | `/api/accounts/:id/keepalive/reconnect` | 立即保活一轮 |
 | POST | `/api/accounts/:id/keepalive/interval` | body `{refreshSec}` |
-| POST | `/api/accounts/:id/desktop/open` | 返回 `{url}` 官方 connectURL |
+| POST | `/api/accounts/:id/desktop/open` | 返回 `{url}` 官方 connectURL（一次性 fullview 链接，`desktop-session` 服务用它保持真实桌面连接） |
 | GET | `/api/accounts/:id/instances` | 实例列表 |
 | POST | `/api/accounts/:id/instance` | body `{instance_id}`，空字符串为自动选择 |
 | GET | `/api/accounts/:id/service-status` | 平台服务状态 |
@@ -173,7 +185,7 @@ curl -u admin:password \
 
 - `AccountSummary`：`id/name/enabled/is_default/runtime/auth/keepalive/points/power/scheduler/last_error`。
 - `AuthStatus`：`ok/expires_at/expires_text/days_left/source/account_masked/has_password/auto_relogin/relogin_days/relogin_check_text/error/token_file`。
-- `KeepAliveStatus`：`enabled/mode/state/refresh_sec/instance_id/instance_status/instance_status_text/cycles/healed/heartbeats/service_status/next_at/...`。
+- `KeepAliveStatus`：`enabled/mode/state/refresh_sec/instance_id/instance_status/instance_status_text/instance_status_reason/hibernation/relay_state/relay_bound_at/relay_peer_online/relay_error/cycles/healed/heartbeats/service_status/next_at/...`。
 - `PointsSnapshot`：`balance/plan/updated_at/error`。
 - `SchedulerStatus`：`claim_time/poll_minutes/next_claim_at/next_claim_text/last_result/last_claim_date/claiming/catchup_on_start`。
 

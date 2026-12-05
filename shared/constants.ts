@@ -6,6 +6,8 @@ export const DEFAULT_PORT = 8590;
 export const DEFAULT_CLAIM_TIME = '08:05';
 export const DEFAULT_REFRESH_SEC = 300;
 export const MIN_REFRESH_SEC = 60;
+export const DEFAULT_RELAY_PING_SEC = 30;
+export const MIN_HEARTBEAT_SEC = 60;
 export const DEFAULT_POLL_MINUTES = 10;
 export const DEFAULT_RELOGIN_DAYS = 7;
 export const DEFAULT_NOTIFY_COOLDOWN_MIN = 30;
@@ -35,6 +37,19 @@ export const STATUS_TEXT: Record<number, string> = {
   7: '重置中',
   100: '运行中',
 };
+
+/** 实例 status=3 时的细分原因（TeleAgent 前端 db() 逻辑）。 */
+export const STATUS_REASON_TEXT: Record<number, string> = {
+  10: '已休眠',
+  12: '资源已回收',
+};
+
+export function hibernationState(status: number | null | undefined, reason: number | null | undefined): 'hibernated' | 'recycled' | null {
+  if (status !== 3) return null;
+  if (reason === 12) return 'recycled';
+  if (reason === 10) return 'hibernated';
+  return 'hibernated';
+}
 
 export const RUNNING_STATUSES = new Set([4, 100]);
 export const TRANSITIONAL_STATUSES = new Set([1, 2]);
@@ -70,7 +85,12 @@ export const DEFAULT_RESTART_PLAN: RestartPlan = {
 };
 
 export const DEFAULT_ACCOUNT_DEFAULTS = {
-  keepalive: { enabled: true, refreshSec: DEFAULT_REFRESH_SEC },
+  keepalive: {
+    enabled: true,
+    refreshSec: DEFAULT_REFRESH_SEC,
+    relay: true,
+    relayPingSec: DEFAULT_RELAY_PING_SEC,
+  },
   points: { claim_time: DEFAULT_CLAIM_TIME, catchup_on_start: true, poll_minutes: DEFAULT_POLL_MINUTES },
   auth: { autoRelogin: true, reloginDays: DEFAULT_RELOGIN_DAYS },
   power: { restart_plan: { ...DEFAULT_RESTART_PLAN } },

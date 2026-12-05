@@ -21,6 +21,11 @@ module.exports = tseslint.config(
     },
   },
   {
+    files: ['keeper/**/*.js'],
+    languageOptions: { sourceType: 'commonjs' },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
+  {
     languageOptions: {
       globals: {
         ...globals.node,

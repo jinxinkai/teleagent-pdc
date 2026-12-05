@@ -73,7 +73,13 @@ export interface PublicAccountConfig {
     account_masked: string;
     has_password: boolean;
   };
-  keepalive: { enabled: boolean; mode: 'ticket' | 'claim'; refreshSec: number };
+  keepalive: {
+    enabled: boolean;
+    mode: 'ticket' | 'claim';
+    refreshSec: number;
+    relay: boolean;
+    relayPingSec: number;
+  };
   points: { claim_time: string; catchup_on_start: boolean; poll_minutes: number };
   power: { restart_plan: RestartPlan };
   instance_id: string;

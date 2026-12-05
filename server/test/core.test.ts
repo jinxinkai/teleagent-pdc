@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PanelAuth } from '../src/panel/auth';
 import { Power } from '../src/platform/power';
 import { dingtalkSignedUrl } from '../src/platform/notify';
+import { hibernationState } from '../../shared/constants';
 import type { Logger } from '../src/logger';
 
 const logger = { info() {}, warn() {}, error() {}, debug() {} } as unknown as Logger;
@@ -48,6 +49,17 @@ describe('Power plan normalization', () => {
       time: '04:30',
       weekday: 0,
     });
+  });
+});
+
+describe('Hibernation state', () => {
+  it('distinguishes recycled resources from a plain hibernation', () => {
+    expect(hibernationState(4, 0)).toBeNull();
+    expect(hibernationState(100, null)).toBeNull();
+    expect(hibernationState(3, 10)).toBe('hibernated');
+    expect(hibernationState(3, null)).toBe('hibernated');
+    expect(hibernationState(3, 12)).toBe('recycled');
+    expect(hibernationState(null, null)).toBeNull();
   });
 });
 

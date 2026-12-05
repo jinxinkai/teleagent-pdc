@@ -1,5 +1,5 @@
 import { instanceStatusText } from '@shared/constants';
-import type { KeepAliveState, KeepAliveStatus, RuntimeState } from '@shared/types';
+import type { HibernationState, KeepAliveState, KeepAliveStatus, RelayState, RuntimeState } from '@shared/types';
 
 export type Tone = 'neutral' | 'blue' | 'success' | 'warning' | 'danger';
 
@@ -88,6 +88,34 @@ export function keepaliveLabel(state: KeepAliveState | string | null | undefined
       error: '异常',
     }[String(state)] || String(state || '未知')
   );
+}
+
+export function hibernationLabel(
+  hibernation: HibernationState | string | null | undefined,
+  reason?: number | null,
+): string {
+  if (!hibernation) return reason != null ? `运行中（reason ${reason}）` : '运行中';
+  if (hibernation === 'recycled') return '资源已回收';
+  if (hibernation === 'hibernated') return reason === 10 ? '已休眠（10）' : '已休眠';
+  return String(hibernation);
+}
+
+export function relayLabel(state: RelayState | string | null | undefined): string {
+  return (
+    {
+      off: '未连接',
+      connecting: '连接中',
+      bound: '已绑定',
+      error: '异常',
+    }[String(state)] || String(state || '未知')
+  );
+}
+
+export function relayTone(state: RelayState | string | null | undefined): Tone {
+  if (state === 'bound') return 'success';
+  if (state === 'connecting') return 'warning';
+  if (state === 'error') return 'danger';
+  return 'neutral';
 }
 
 export function runtimeTone(state: RuntimeState | string | null | undefined): Tone {

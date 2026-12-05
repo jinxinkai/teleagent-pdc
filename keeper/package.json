@@ -1,0 +1,10 @@
+{
+  "name": "teleagent-desktop-session",
+  "private": true,
+  "version": "1.0.0",
+  "description": "保持天翼云云电脑的 Web 客户端会话（真实 CLINK 连接），配合 relay 保活",
+  "main": "desktop-session.js",
+  "dependencies": {
+    "playwright-core": "1.49.1"
+  }
+}

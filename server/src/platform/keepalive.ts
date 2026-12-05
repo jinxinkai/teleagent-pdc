@@ -1,10 +1,11 @@
 import type { AccountConfig, InstanceInfo, KeepAliveState, KeepAliveStatus, ServiceStatusSnapshot } from '../../../shared/types';
-import { BUSY_STATUSES, MANAGER_BASE, MIN_REFRESH_SEC, RUNNING_STATUSES, STATUS_TEXT, TRANSITIONAL_STATUSES, instanceStatusText } from '../../../shared/constants';
+import { BUSY_STATUSES, MANAGER_BASE, MIN_HEARTBEAT_SEC, MIN_REFRESH_SEC, RUNNING_STATUSES, STATUS_TEXT, TRANSITIONAL_STATUSES, hibernationState, instanceStatusText } from '../../../shared/constants';
 import { env } from '../env';
 import type { Logger } from '../logger';
 import type { Auth } from './auth';
 import { PlatformError, humanAgo, requestRaw, sleep } from './http';
 import { SingleFlight, TaskQueue } from '../store/lock';
+import { CloudRelay } from './relay';
 
 export interface NotifierLike {
   event: (
@@ -39,9 +40,15 @@ export class KeepAlive {
   private instanceId: string | null = null;
   private instanceInfo: InstanceInfo | null = null;
   private instanceStatus: number | null = null;
+  private statusReason: number | null = null;
   private enabled: boolean;
   private refreshSec: number;
   private ticketMode: boolean;
+  private relayEnabled: boolean;
+  private relayPingSec: number;
+  private readonly relay: CloudRelay;
+  private heartbeatTimer: NodeJS.Timeout | null = null;
+  private lastQueueHeartbeat = 0;
   private state: KeepAliveState = 'off';
   private lastTicketAt: number | null = null;
   private lastError = '';
@@ -66,6 +73,14 @@ export class KeepAlive {
     this.enabled = c.keepalive.enabled !== false;
     this.refreshSec = Math.max(MIN_REFRESH_SEC, Number(c.keepalive.refreshSec) || 300);
     this.ticketMode = (c.keepalive.mode || 'ticket') === 'ticket';
+    this.relayEnabled = c.keepalive.relay !== false;
+    this.relayPingSec = Math.max(10, Number(c.keepalive.relayPingSec) || 30);
+    this.relay = new CloudRelay({
+      accountId: options.accountId,
+      accountName: options.accountName,
+      log: options.log,
+      pingSec: this.relayPingSec,
+    });
   }
 
   private ctx() {
@@ -90,6 +105,7 @@ export class KeepAlive {
 
   status(): KeepAliveStatus {
     const now = Date.now();
+    const relay = this.relay.status();
     return {
       enabled: this.enabled,
       mode: this.ticketMode ? 'ticket' : 'claim',
@@ -98,12 +114,18 @@ export class KeepAlive {
       instance_id: this.instanceId,
       instance_status: this.instanceStatus,
       instance_status_text: instanceStatusText(this.instanceStatus),
+      instance_status_reason: this.statusReason,
+      hibernation: hibernationState(this.instanceStatus, this.statusReason),
       instance_info: this.instanceInfo,
       last_ticket_at: this.lastTicketAt,
       last_ticket_text: humanAgo(this.lastTicketAt),
       cycles: this.cycles,
       healed: this.healCount,
       heartbeats: this.heartbeatCount,
+      relay_state: this.relayEnabled ? relay.state : 'off',
+      relay_bound_at: relay.bound_at,
+      relay_peer_online: relay.peer_online,
+      relay_error: relay.last_error,
       service_status: this.serviceStatusSnap,
       last_error: this.lastError || null,
       started_at: this.startedAt,
@@ -117,6 +139,14 @@ export class KeepAlive {
     this.enabled = config.keepalive.enabled !== false;
     this.refreshSec = Math.max(MIN_REFRESH_SEC, Number(config.keepalive.refreshSec) || 300);
     this.ticketMode = (config.keepalive.mode || 'ticket') === 'ticket';
+    this.relayEnabled = config.keepalive.relay !== false;
+    this.relayPingSec = Math.max(10, Number(config.keepalive.relayPingSec) || 30);
+    this.relay.setPingSec(this.relayPingSec);
+    if (!this.relayEnabled) {
+      this.relay.stop();
+    } else {
+      this.relay.ensure(this.jwt, this.instanceId);
+    }
     if (!this.enabled) {
       this.stop(true);
     } else if (!wasEnabled) {
@@ -126,6 +156,11 @@ export class KeepAlive {
 
   bindToken(jwt: string | null): void {
     this.jwt = jwt;
+    if (!jwt) {
+      this.relay.stop();
+      return;
+    }
+    this.relay.ensure(jwt, this.instanceId);
   }
 
   async toggle(): Promise<{ enabled: boolean }> {
@@ -165,6 +200,8 @@ export class KeepAlive {
     this.pendingStart = false;
     this.state = 'starting';
     this.startedAt = Date.now();
+    this.startHeartbeatTimer();
+    this.relay.ensure(this.jwt, this.instanceId);
     this.log().info('KeepAlive', `保活启动（模式 ${this.ticketMode ? 'ticket' : 'claim'}，间隔 ${this.refreshSec}s）`, this.ctx());
     const runId = ++this.runId;
     const task = this.loop(runId)
@@ -188,8 +225,22 @@ export class KeepAlive {
     this.state = 'off';
     this.nextAt = null;
     this.wake?.();
+    this.relay.stop();
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
     if (!keepDisabled) this.lastTicketAt = null;
     this.log().info('KeepAlive', '保活已停止', this.ctx());
+  }
+
+  private startHeartbeatTimer(): void {
+    if (this.heartbeatTimer) return;
+    this.heartbeatTimer = setInterval(() => {
+      if (!this.enabled || !this.jwt || !this.instanceId) return;
+      void this.sendHeartbeat().catch(() => {});
+    }, MIN_HEARTBEAT_SEC * 1000);
+    this.heartbeatTimer.unref();
   }
 
   private interruptibleSleep(ms: number): Promise<void> {
@@ -299,8 +350,33 @@ export class KeepAlive {
     }
     this.instanceId = instance.id;
     this.instanceStatus = typeof instance.status === 'number' ? instance.status : null;
+    this.statusReason = typeof instance.statusReason === 'number' ? instance.statusReason : null;
     this.instanceInfo = instance;
+    if (this.jwt) this.relay.ensure(this.jwt, instance.id);
     return instance;
+  }
+
+  private async createInstance(): Promise<InstanceInfo | null> {
+    const body = await this.managerRequest<{ data?: InstanceInfo }>('POST', '/instance/create', {}, { allowEmpty: true });
+    const created = body?.data;
+    if (created?.id) {
+      this.instanceId = created.id;
+      this.instanceStatus = typeof created.status === 'number' ? created.status : null;
+      this.statusReason = typeof created.statusReason === 'number' ? created.statusReason : null;
+      this.instanceInfo = created;
+      if (this.jwt) this.relay.ensure(this.jwt, created.id);
+      this.log().warn('KeepAlive', `已重新分配实例：${created.id}（status=${String(created.status)}）`, this.ctx());
+      void this.options.notifier.event(
+        'recreated',
+        '云电脑资源已重新分配',
+        `账号：${this.options.accountName}\n新实例：${created.id}\n时间：${new Date().toLocaleString('zh-CN')}`,
+        10,
+        this.ctx(),
+      );
+      return created;
+    }
+    this.log().warn('KeepAlive', 'instance/create 未返回实例标识', this.ctx());
+    return null;
   }
 
   async connectTicket(): Promise<string> {
@@ -342,6 +418,10 @@ export class KeepAlive {
       try {
         const instance = await this.resolveInstance();
         if (instance.status != null && RUNNING_STATUSES.has(instance.status)) return true;
+        if (instance.status === 5 && Date.now() - this.lastQueueHeartbeat >= 30_000 && this.instanceId) {
+          this.lastQueueHeartbeat = Date.now();
+          await this.managerRequest('POST', '/instance/heartbeat', { id: this.instanceId }, { allowEmpty: true }).catch(() => {});
+        }
       } catch {
         /* 单次失败忽略 */
       }
@@ -383,8 +463,34 @@ export class KeepAlive {
   }
 
   private async ticketRound(): Promise<string | null> {
-    let instance = await this.resolveInstance();
-    const status = instance.status;
+    let instance: InstanceInfo;
+    try {
+      instance = await this.resolveInstance();
+    } catch (error) {
+      if (/没有实例/.test((error as Error).message)) {
+        this.log().warn('KeepAlive', '账号名下没有实例，尝试 create 重新分配', this.ctx());
+        await this.createInstance();
+        instance = await this.resolveInstance();
+      } else {
+        throw error;
+      }
+    }
+    let status = instance.status;
+    const hibernation = hibernationState(status, this.statusReason);
+    if (hibernation === 'recycled') {
+      this.state = 'healing';
+      this.log().warn('KeepAlive', `实例资源已被回收（statusReason=${this.statusReason}），尝试 create`, this.ctx());
+      void this.options.notifier.event(
+        'recycled',
+        '云电脑资源已被回收',
+        `账号：${this.options.accountName}\n实例：${this.instanceId}\n时间：${new Date().toLocaleString('zh-CN')}\n正在尝试重新分配资源。`,
+        10,
+        this.ctx(),
+      );
+      await this.createInstance();
+      instance = await this.resolveInstance();
+      status = instance.status;
+    }
     if (status != null && BUSY_STATUSES.has(status)) {
       this.state = 'healing';
       this.log().info('KeepAlive', `实例${STATUS_TEXT[status]}，等待平台完成`, this.ctx());
@@ -400,6 +506,16 @@ export class KeepAlive {
       if (Date.now() < this.restartingUntil) {
         this.log().info('KeepAlive', `平台重启/重置进行中（实例${instanceStatusText(status) || status}），等待恢复`, this.ctx());
         return null;
+      }
+      if (hibernation === 'hibernated') {
+        this.log().warn('KeepAlive', `检测到实例已休眠（statusReason=${this.statusReason}），立即拉起`, this.ctx());
+        void this.options.notifier.event(
+          'hibernated',
+          '云电脑已休眠',
+          `账号：${this.options.accountName}\n实例：${this.instanceId}\nstatusReason：${this.statusReason ?? '未知'}\n时间：${new Date().toLocaleString('zh-CN')}\n已自动拉起，请检查保活策略是否仍被平台回收。`,
+          10,
+          this.ctx(),
+        );
       }
       await this.ensureRunning(instance);
       instance = await this.resolveInstance();
@@ -539,6 +655,8 @@ export class KeepAlive {
     this.instanceId = instanceId || null;
     this.instanceStatus = null;
     this.instanceInfo = null;
+    if (this.relayEnabled && this.jwt && this.instanceId) this.relay.ensure(this.jwt, this.instanceId);
+    else this.relay.stop();
     this.log().info('KeepAlive', instanceId ? `已切换实例：${instanceId}` : '已恢复自动选择实例', this.ctx());
   }
 
