@@ -1,15 +1,91 @@
 import http from 'node:http';
 import https from 'node:https';
 import { URL } from 'node:url';
+import type { NetworkSettings } from '../../../shared/types';
+import { DEFAULT_NETWORK_SETTINGS } from '../../../shared/constants';
 
 export const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/137.0.0.0';
+
+let runtimeNetworkSettings: NetworkSettings = { ...DEFAULT_NETWORK_SETTINGS };
+
+export function getNetworkSettings(): Readonly<NetworkSettings> {
+  return runtimeNetworkSettings;
+}
+
+export function setNetworkSettings(next: Partial<NetworkSettings>): void {
+  const timeoutSec = Number.isFinite(next.timeoutSec)
+    ? Math.min(120, Math.max(5, Math.round(next.timeoutSec!)))
+    : runtimeNetworkSettings.timeoutSec;
+  const retries = Number.isFinite(next.retries)
+    ? Math.min(5, Math.max(0, Math.round(next.retries!)))
+    : runtimeNetworkSettings.retries;
+  const retryDelayMs = Number.isFinite(next.retryDelayMs)
+    ? Math.min(15_000, Math.max(200, Math.round(next.retryDelayMs!)))
+    : runtimeNetworkSettings.retryDelayMs;
+  runtimeNetworkSettings = { timeoutSec, retries, retryDelayMs };
+}
+
+export const httpAgent = new http.Agent({
+  keepAlive: true,
+  maxSockets: 24,
+  maxFreeSockets: 8,
+  timeout: 120_000,
+});
 
 export const httpsAgent = new https.Agent({
   keepAlive: true,
   maxSockets: 24,
   maxFreeSockets: 8,
-  timeout: 30_000,
+  timeout: 120_000,
 });
+
+const RETRYABLE_ERROR_CODES = new Set([
+  'ETIMEDOUT',
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'EPIPE',
+  'EAI_AGAIN',
+  'ENOTFOUND',
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  'ECONNABORTED',
+  'ERR_SOCKET_TIMEOUT',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_SOCKET',
+  'UND_ERR_HEADERS_TIMEOUT',
+  'UND_ERR_BODY_TIMEOUT',
+]);
+
+export class RequestTimeoutError extends Error {
+  readonly code = 'ETIMEDOUT';
+
+  constructor(timeoutMs: number, host?: string) {
+    const sec = Math.max(1, Math.round(timeoutMs / 1000));
+    super(host ? `请求超时（${sec}s）：${host}，部署机到该域名网络不通或过慢，可在「全局设置 → 网络与重试」中调大超时与重试` : `请求超时（${sec}s）`);
+    this.name = 'RequestTimeoutError';
+  }
+}
+
+export function getNetworkErrorCode(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const direct = (error as { code?: unknown }).code;
+  if (typeof direct === 'string' && direct) return direct;
+  const cause = (error as { cause?: { code?: unknown } }).cause;
+  if (cause && typeof cause.code === 'string' && cause.code) return cause.code;
+  return undefined;
+}
+
+export function isRetryableNetworkError(error: unknown): boolean {
+  if (error instanceof RequestTimeoutError) return true;
+  if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) return true;
+  const code = getNetworkErrorCode(error);
+  if (code && RETRYABLE_ERROR_CODES.has(code)) return true;
+  return false;
+}
+
+export function computeRetryDelayMs(attempt: number, baseDelayMs = runtimeNetworkSettings.retryDelayMs): number {
+  return Math.min(15_000, baseDelayMs * Math.pow(2, Math.max(0, attempt - 1)));
+}
 
 export class PlatformError extends Error {
   readonly status: number;
@@ -33,6 +109,8 @@ export interface RequestOptions {
   body?: unknown;
   headers?: Record<string, string>;
   timeoutMs?: number;
+  retries?: number;
+  retryDelayMs?: number;
 }
 
 export interface RequestResult {
@@ -49,7 +127,7 @@ export function joinUrl(base: string, pathname: string): string {
   return `${baseUrl.origin}${basePath}${suffix}`;
 }
 
-export function requestRaw(options: RequestOptions): Promise<RequestResult> {
+function requestRawOnce(options: RequestOptions, timeoutMs: number): Promise<RequestResult> {
   const url = new URL(joinUrl(options.base, options.path));
   const method = options.method || 'GET';
   const data = options.body === undefined ? null : JSON.stringify(options.body);
@@ -68,15 +146,30 @@ export function requestRaw(options: RequestOptions): Promise<RequestResult> {
   if (options.token) headers.Cookie = `operationToken=${options.token}`;
 
   return new Promise((resolve, reject) => {
-    const req = https.request(
+    const isHttp = url.protocol === 'http:';
+    const transport = isHttp ? http : https;
+    let settled = false;
+    const finishResolve = (result: RequestResult): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(totalTimer);
+      resolve(result);
+    };
+    const finishReject = (error: Error): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(totalTimer);
+      reject(error);
+    };
+    const req = transport.request(
       {
         hostname: url.hostname,
-        port: url.port || 443,
+        port: url.port || (isHttp ? 80 : 443),
         path: url.pathname + url.search,
         method,
         headers,
-        agent: httpsAgent,
-        timeout: options.timeoutMs ?? 20_000,
+        agent: isHttp ? httpAgent : httpsAgent,
+        timeout: timeoutMs,
       },
       (res) => {
         let text = '';
@@ -94,18 +187,58 @@ export function requestRaw(options: RequestOptions): Promise<RequestResult> {
           } catch {
             json = null;
           }
-          resolve({ status: res.statusCode || 0, headers: res.headers, text, json });
+          finishResolve({ status: res.statusCode || 0, headers: res.headers, text, json });
+        });
+        res.on('error', (error) => {
+          const code = getNetworkErrorCode(error);
+          finishReject(new PlatformError(code ? `网络错误 ${code}` : error.message, { code: code ?? null }));
         });
       },
     );
-    req.on('timeout', () => req.destroy(new Error('请求超时')));
+    const totalTimer = setTimeout(() => {
+      req.destroy(new RequestTimeoutError(timeoutMs, url.host));
+    }, timeoutMs);
+    totalTimer.unref();
+    req.on('timeout', () => req.destroy(new RequestTimeoutError(timeoutMs, url.host)));
     req.on('error', (error) => {
-      const code = (error as NodeJS.ErrnoException).code;
-      reject(new PlatformError(code ? `网络错误 ${code}` : error.message));
+      if (error instanceof RequestTimeoutError) {
+        finishReject(error);
+        return;
+      }
+      const code = getNetworkErrorCode(error);
+      const wrapped = new PlatformError(code ? `网络错误 ${code}` : error.message, { code: code ?? null });
+      finishReject(wrapped);
     });
     if (data) req.write(data);
     req.end();
   });
+}
+
+export async function requestRaw(options: RequestOptions): Promise<RequestResult> {
+  const method = options.method || 'GET';
+  const network = getNetworkSettings();
+  const timeoutMs = options.timeoutMs ?? network.timeoutSec * 1000;
+  const defaultRetries = method === 'GET' ? network.retries : 0;
+  const maxRetries = Math.max(0, options.retries ?? defaultRetries);
+  const baseDelayMs = options.retryDelayMs ?? network.retryDelayMs;
+
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await requestRawOnce(options, timeoutMs);
+    } catch (error) {
+      lastError = error;
+      if (attempt < maxRetries && isRetryableNetworkError(error)) {
+        await sleep(computeRetryDelayMs(attempt + 1, baseDelayMs));
+        continue;
+      }
+      if (error instanceof RequestTimeoutError) {
+        throw new PlatformError(error.message, { code: error.code });
+      }
+      throw error;
+    }
+  }
+  throw lastError instanceof PlatformError ? lastError : new PlatformError('网络请求失败');
 }
 
 export async function requestJson<T = unknown>(options: RequestOptions): Promise<T> {

@@ -63,6 +63,43 @@
         <section class="card p-5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
+              <h2 class="flex items-center gap-2 text-[16px] font-semibold text-ink"><Globe class="h-4 w-4 text-signal" /> 网络与重试</h2>
+              <p class="mt-1 text-[12px] leading-5 text-slate">作用于平台登录与接口查询，保存后立即生效，无需重启容器</p>
+            </div>
+            <BaseButton variant="primary" size="sm" :loading="saving === 'network'" @click="saveNetwork"><Save class="h-4 w-4" /> 保存网络设置</BaseButton>
+          </div>
+
+          <div class="mt-5 grid gap-4 md:grid-cols-3">
+            <BaseInput
+              v-model="form.network.timeoutSec"
+              label="单次请求超时（秒）"
+              type="number"
+              min="5"
+              max="120"
+              hint="范围 5–120 秒；海外或高波动服务器建议 35–60"
+            />
+            <BaseInput
+              v-model="form.network.retries"
+              label="瞬态错误重试次数"
+              type="number"
+              min="0"
+              max="5"
+              hint="范围 0–5 次；仅针对超时/断连等网络错误重试"
+            />
+            <BaseInput
+              v-model="form.network.retryDelayMs"
+              label="重试基础延迟（毫秒）"
+              type="number"
+              min="200"
+              max="15000"
+              hint="范围 200–15000 ms，按次指数退避"
+            />
+          </div>
+        </section>
+
+        <section class="card p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
               <h2 class="flex items-center gap-2 text-[16px] font-semibold text-ink"><SlidersHorizontal class="h-4 w-4 text-signal" /> 新账号默认参数</h2>
               <p class="mt-1 text-[12px] leading-5 text-slate">仅影响新建账号</p>
             </div>
@@ -112,7 +149,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { Bell, Gauge, Save, SlidersHorizontal } from 'lucide-vue-next';
+import { Bell, Gauge, Globe, Save, SlidersHorizontal } from 'lucide-vue-next';
 import AppShell from '@/components/AppShell.vue';
 import BaseButton from '@/components/BaseButton.vue';
 import BaseInput from '@/components/BaseInput.vue';
@@ -134,6 +171,7 @@ const clearWebhookFlag = ref(false);
 
 const form = reactive({
   notify: { enabled: false, wecom: '', dingtalk: '', dingtalkSecret: '', dingtalkKeyword: '', feishu: '', cooldownMin: '30' },
+  network: { timeoutSec: '20', retries: '2', retryDelayMs: '1000' },
   defaults: {
     keepalive: { enabled: true, refreshSec: '300', relay: true, relayPingSec: '30' },
     points: { claim_time: '08:05', catchup_on_start: true, poll_minutes: '10' },
@@ -152,6 +190,9 @@ function hydrate(): void {
   form.notify.dingtalkKeyword = '';
   form.notify.feishu = '';
   clearWebhookFlag.value = false;
+  form.network.timeoutSec = String(settings.value.network?.timeoutSec ?? 20);
+  form.network.retries = String(settings.value.network?.retries ?? 2);
+  form.network.retryDelayMs = String(settings.value.network?.retryDelayMs ?? 1000);
   form.defaults.keepalive.enabled = settings.value.defaults.keepalive.enabled;
   form.defaults.keepalive.refreshSec = String(settings.value.defaults.keepalive.refreshSec);
   form.defaults.keepalive.relay = settings.value.defaults.keepalive.relay;
@@ -265,6 +306,41 @@ async function saveDefaults(): Promise<void> {
     settings.value = res.settings;
     hydrate();
     toast.success('默认参数已保存', '之后新建的账号会使用这些值');
+  } catch (error) {
+    toast.error('保存失败', error instanceof ApiError ? error.message : '请稍后重试');
+  } finally {
+    saving.value = '';
+  }
+}
+
+async function saveNetwork(): Promise<void> {
+  const timeoutSec = Number(form.network.timeoutSec);
+  const retries = Number(form.network.retries);
+  const retryDelayMs = Number(form.network.retryDelayMs);
+  if (!Number.isFinite(timeoutSec) || timeoutSec < 5 || timeoutSec > 120) {
+    toast.error('保存失败', '单次请求超时应为 5-120 秒');
+    return;
+  }
+  if (!Number.isFinite(retries) || retries < 0 || retries > 5) {
+    toast.error('保存失败', '瞬态错误重试次数应为 0-5 次');
+    return;
+  }
+  if (!Number.isFinite(retryDelayMs) || retryDelayMs < 200 || retryDelayMs > 15000) {
+    toast.error('保存失败', '重试基础延迟应为 200-15000 毫秒');
+    return;
+  }
+  saving.value = 'network';
+  try {
+    const res = await api.patchSettings({
+      network: {
+        timeoutSec: Math.round(timeoutSec),
+        retries: Math.round(retries),
+        retryDelayMs: Math.round(retryDelayMs),
+      },
+    });
+    settings.value = res.settings;
+    hydrate();
+    toast.success('网络设置已保存', '已立即生效');
   } catch (error) {
     toast.error('保存失败', error instanceof ApiError ? error.message : '请稍后重试');
   } finally {

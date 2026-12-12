@@ -96,6 +96,12 @@ export const DEFAULT_ACCOUNT_DEFAULTS = {
   power: { restart_plan: { ...DEFAULT_RESTART_PLAN } },
 };
 
+export const DEFAULT_NETWORK_SETTINGS = {
+  timeoutSec: 20,
+  retries: 2,
+  retryDelayMs: 1000,
+};
+
 export const COOKIE_NAME = 'ta_panel';
 export const COOKIE_TTL_MS = 7 * 24 * 3600 * 1000;
 export const PANEL_FAIL_WINDOW_MS = 10 * 60 * 1000;
