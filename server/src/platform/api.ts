@@ -29,7 +29,7 @@ export class Api {
     return { accountId: this.options.accountId, accountName: this.options.accountName };
   }
 
-  private async req<T = unknown>(pathname: string, timeoutMs = 12_000): Promise<T> {
+  private async req<T = unknown>(pathname: string, options: { timeoutMs?: number; retries?: number } = {}): Promise<T> {
     if (env.offline) throw new PlatformError('TA_OFFLINE=1：平台接口已禁用');
     if (!this.jwt) throw new PlatformError('无会话凭据（请先登录）');
     try {
@@ -38,7 +38,7 @@ export class Api {
         path: pathname,
         method: 'GET',
         token: this.jwt,
-        timeoutMs,
+        ...options,
       });
     } catch (error) {
       if (error instanceof PlatformError && error.authExpired) {
@@ -103,7 +103,7 @@ export class Api {
     const results: Array<{ path: string; ok: boolean; data?: string; err?: string }> = [];
     for (const path of candidates) {
       try {
-        const r = await this.req(path, 8000);
+        const r = await this.req(path, { timeoutMs: 8000 });
         const text = JSON.stringify(r).slice(0, 200);
         results.push({ path, ok: true, data: text });
         this.options.log.info('Welfare', `探测成功 ${path}: ${text.slice(0, 120)}`, this.ctx());
@@ -115,10 +115,11 @@ export class Api {
   }
 
   claimDailyLogin(): Promise<Record<string, unknown>> {
-    return this.req('/user/portal/companyStore/checkTask?type=daily_login');
+    // 领取是有副作用的 GET：超时后重放会把「已领取成功」变成业务错误/重复失败告警，故禁用重试。
+    return this.req('/user/portal/companyStore/checkTask?type=daily_login', { retries: 0 });
   }
 
-  async fetchRaw(pathname: string, timeoutMs = 12_000): Promise<{ status: number; json: unknown; text: string }> {
+  async fetchRaw(pathname: string, timeoutMs?: number): Promise<{ status: number; json: unknown; text: string }> {
     if (env.offline) throw new PlatformError('TA_OFFLINE=1：平台接口已禁用');
     if (!this.jwt) throw new PlatformError('无会话凭据（请先登录）');
     const res = await requestRaw({
@@ -126,7 +127,7 @@ export class Api {
       path: pathname,
       method: 'GET',
       token: this.jwt,
-      timeoutMs,
+      ...(timeoutMs === undefined ? {} : { timeoutMs }),
     });
     return { status: res.status, json: res.json, text: res.text };
   }

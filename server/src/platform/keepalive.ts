@@ -307,7 +307,6 @@ export class KeepAlive {
       method,
       token: this.jwt,
       body,
-      timeoutMs: 20_000,
     });
     let json: Record<string, unknown> | null = null;
     try {
