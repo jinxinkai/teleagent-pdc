@@ -1,7 +1,11 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
 import path from 'node:path';
+import { URL } from 'node:url';
 import zlib from 'node:zlib';
+import { env } from '../env';
 import type { Logger } from '../logger';
 import { accountPaths, dataPaths } from '../store/paths';
 import { writeTextAtomic } from '../store/atomic';
@@ -14,7 +18,15 @@ import {
   TELEAI_API,
   API_BASE_DEFAULT,
 } from '../../../shared/constants';
-import { UA } from './http';
+import {
+  UA,
+  computeRetryDelayMs,
+  getNetworkErrorCode,
+  httpAgent,
+  httpsAgent,
+  isRetryableNetworkError,
+  RequestTimeoutError,
+} from './http';
 
 const REFERER = `${MASTER_AUTH_ORIGIN}/master-auth`;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -42,6 +54,13 @@ export interface AuthParams {
 interface RsaKey {
   publicKey: string;
   keyId: string;
+}
+
+interface LoginResponse {
+  status: number;
+  headers: Headers;
+  text: () => Promise<string>;
+  json: () => Promise<unknown>;
 }
 
 export class LoginError extends Error {
@@ -196,35 +215,163 @@ export class Login {
   }
 
   // ---------- HTTP ----------
+  private toHeaders(rawHeaders: http.IncomingHttpHeaders): Headers {
+    const normalized = new Headers();
+    for (const [headerName, headerValue] of Object.entries(rawHeaders)) {
+      if (headerValue === undefined) continue;
+      if (Array.isArray(headerValue)) {
+        for (const item of headerValue) normalized.append(headerName, item);
+      } else {
+        normalized.set(headerName, headerValue);
+      }
+    }
+    return normalized;
+  }
+
+  private requestOnce(
+    targetUrl: string,
+    method: string,
+    headers: Record<string, string>,
+    payload: string | null,
+    timeoutMs: number,
+  ): Promise<LoginResponse> {
+    const parsedUrl = new URL(targetUrl);
+    const isHttp = parsedUrl.protocol === 'http:';
+    const transport = isHttp ? http : https;
+    const requestHeaders: Record<string, string> = { ...headers };
+    if (payload !== null) {
+      requestHeaders['Content-Length'] = String(Buffer.byteLength(payload));
+    }
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const finishResolve = (response: LoginResponse): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(totalTimer);
+        resolve(response);
+      };
+      const finishReject = (error: Error): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(totalTimer);
+        reject(error);
+      };
+      const req = transport.request(
+        {
+          hostname: parsedUrl.hostname,
+          port: parsedUrl.port || (isHttp ? 80 : 443),
+          path: parsedUrl.pathname + parsedUrl.search,
+          method,
+          headers: requestHeaders,
+          agent: isHttp ? httpAgent : httpsAgent,
+          timeout: timeoutMs,
+        },
+        (res) => {
+          let bodyText = '';
+          res.setEncoding('utf8');
+          res.on('data', (chunk: string) => {
+            bodyText += chunk;
+            if (bodyText.length > 4_000_000) {
+              req.destroy(new Error('响应过大'));
+            }
+          });
+          res.on('end', () => {
+            finishResolve({
+              status: res.statusCode || 0,
+              headers: this.toHeaders(res.headers),
+              text: async () => bodyText,
+              json: async () => JSON.parse(bodyText) as unknown,
+            });
+          });
+          res.on('error', (error) => finishReject(error));
+        },
+      );
+      const totalTimer = setTimeout(() => {
+        req.destroy(new RequestTimeoutError(timeoutMs, parsedUrl.host));
+      }, timeoutMs);
+      totalTimer.unref();
+      req.on('timeout', () => req.destroy(new RequestTimeoutError(timeoutMs, parsedUrl.host)));
+      req.on('error', (error) => finishReject(error));
+      if (payload !== null) req.write(payload);
+      req.end();
+    });
+  }
+
+  private async requestWithRetry(
+    targetUrl: string,
+    method: string,
+    headers: Record<string, string>,
+    payload: string | null,
+  ): Promise<LoginResponse> {
+    const timeoutMs = env.httpTimeoutMs;
+    const maxRetries = env.httpRetries;
+    const host = new URL(targetUrl).host;
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        return await this.requestOnce(targetUrl, method, headers, payload, timeoutMs);
+      } catch (error) {
+        if (attempt < maxRetries && isRetryableNetworkError(error)) {
+          const delayMs = computeRetryDelayMs(attempt + 1, env.httpRetryDelayMs);
+          const reason = getNetworkErrorCode(error) || (error instanceof Error ? error.message : String(error));
+          this.log.warn(
+            'Login',
+            `请求 ${host} 失败（${reason}），${delayMs}ms 后重试（${attempt + 1}/${maxRetries}）`,
+            { accountId: this.options.accountId, accountName: this.options.accountName },
+          );
+          await sleep(delayMs);
+          continue;
+        }
+        if (error instanceof RequestTimeoutError) {
+          throw new LoginError(error.message, error.code);
+        }
+        if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+          const sec = Math.max(1, Math.round(timeoutMs / 1000));
+          throw new LoginError(`请求超时（${sec}s）：${host}，部署机到该域名网络不通或过慢，可适当调大 TA_HTTP_TIMEOUT_MS`);
+        }
+        const code = getNetworkErrorCode(error);
+        if (code) throw new LoginError(`网络错误 ${code}: ${host}`, code);
+        throw error;
+      }
+    }
+    throw new LoginError(`网络请求失败: ${host}`);
+  }
+
   private async req(
     url: string,
     options: { method?: string; body?: unknown; headers?: Record<string, string>; redirect?: 'follow' | 'error' | 'manual'; cookie?: string } = {},
-  ): Promise<Response> {
-    const headers: Record<string, string> = {
+  ): Promise<LoginResponse> {
+    const baseHeaders: Record<string, string> = {
       'User-Agent': UA,
       Accept: 'application/json, text/plain, */*',
       Origin: MASTER_AUTH_ORIGIN,
       Referer: REFERER,
       ...(options.headers || {}),
     };
-    if (options.body !== undefined) headers['Content-Type'] = 'application/json';
-    if (options.cookie) headers.Cookie = options.cookie;
-    try {
-      return await fetch(url, {
-        method: options.method || 'POST',
-        headers,
-        body: options.body === undefined ? undefined : JSON.stringify(options.body),
-        redirect: options.redirect || 'follow',
-        signal: AbortSignal.timeout(20_000),
-      });
-    } catch (error) {
-      if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
-        throw new LoginError(`请求超时（20s）：${new URL(url).host}，部署机到该域名网络不通或过慢`);
+    if (options.body !== undefined) baseHeaders['Content-Type'] = 'application/json';
+    if (options.cookie) baseHeaders.Cookie = options.cookie;
+
+    const redirectMode = options.redirect || 'follow';
+    let currentUrl = url;
+    let currentMethod = options.method || 'POST';
+    let currentPayload = options.body === undefined ? null : JSON.stringify(options.body);
+
+    for (let hop = 0; hop < 10; hop++) {
+      const response = await this.requestWithRetry(currentUrl, currentMethod, baseHeaders, currentPayload);
+      const location = response.headers.get('location');
+      if (response.status >= 300 && response.status < 400 && location) {
+        if (redirectMode === 'manual') return response;
+        if (redirectMode === 'error') throw new LoginError(`拒绝重定向（HTTP ${response.status}）`);
+        currentUrl = new URL(location, currentUrl).toString();
+        if (response.status === 303 || ((response.status === 301 || response.status === 302) && currentMethod === 'POST')) {
+          currentMethod = 'GET';
+          currentPayload = null;
+          delete baseHeaders['Content-Type'];
+        }
+        continue;
       }
-      const cause = (error as { cause?: { code?: string } }).cause;
-      if (cause?.code) throw new LoginError(`网络错误 ${cause.code}: ${new URL(url).host}`);
-      throw error;
+      return response;
     }
+    throw new LoginError(`重定向次数过多：${new URL(currentUrl).host}`);
   }
 
   private async postJson(pathname: string, body: unknown): Promise<Record<string, unknown>> {
@@ -408,7 +555,7 @@ export class Login {
     for (const source of [4, 3]) {
       let url = `${AUTH_ENTRY}?source=${source}&state=${encodeURIComponent(`${AUTH_ORIGIN}/teleagent`)}`;
       for (let hop = 0; hop < 6 && url; hop++) {
-        let res: Response;
+        let res: LoginResponse;
         try {
           res = await this.req(url, { method: 'GET', redirect: 'manual', headers: { Accept: 'text/html,application/json,*/*' } });
         } catch {
