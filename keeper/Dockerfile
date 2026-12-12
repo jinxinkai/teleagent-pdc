@@ -2,9 +2,12 @@
 FROM node:22-bookworm-slim
 
 # playwright-core 不在安装时下载浏览器，运行时从这里找 Chromium。
-ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+    PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT=120000
 RUN npm install -g playwright@1.49.1 \
-    && playwright install --with-deps chromium \
+    && (playwright install --with-deps chromium \
+        || (echo "Chromium 下载失败，重试（1/2）" >&2 && sleep 5 && playwright install --with-deps chromium) \
+        || (echo "Chromium 下载失败，重试（2/2）" >&2 && sleep 15 && playwright install --with-deps chromium)) \
     && npm uninstall -g playwright \
     && rm -rf /root/.cache /var/lib/apt/lists/*
 
