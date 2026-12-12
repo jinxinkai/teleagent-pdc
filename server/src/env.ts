@@ -35,9 +35,6 @@ export const env = {
   offline: boolEnv('TA_OFFLINE', false),
   trustProxy: boolEnv('TA_TRUST_PROXY', true),
   taskConcurrency: intEnv('TA_TASK_CONCURRENCY', 2, 1, 8),
-  httpTimeoutMs: intEnv('TA_HTTP_TIMEOUT_MS', 20_000, 3_000, 120_000),
-  httpRetries: intEnv('TA_HTTP_RETRIES', 2, 0, 5),
-  httpRetryDelayMs: intEnv('TA_HTTP_RETRY_DELAY_MS', 1_000, 100, 15_000),
   trustedOrigins: (process.env.TA_TRUSTED_ORIGINS || '')
     .split(',')
     .map((s) => s.trim())

@@ -21,6 +21,12 @@ export const notifySchema = z.object({
   cooldownMin: z.coerce.number().int().min(1).max(1440).default(30),
 });
 
+export const networkSchema = z.object({
+  timeoutSec: z.coerce.number().int().min(5).max(120).default(20),
+  retries: z.coerce.number().int().min(0).max(5).default(2),
+  retryDelayMs: z.coerce.number().int().min(200).max(15000).default(1000),
+});
+
 export const defaultsSchema = z.object({
   keepalive: z.object({
     enabled: z.boolean().default(true),
@@ -48,6 +54,7 @@ export const appSettingsSchema = z.object({
     pass_hash: z.string().trim().default(''),
   }),
   notify: notifySchema,
+  network: networkSchema.default({ timeoutSec: 20, retries: 2, retryDelayMs: 1000 }),
   defaults: defaultsSchema,
   api_base: z.string().trim().url().default('https://agent.teleai.com.cn/superCowork/sapi'),
   task_concurrency: z.coerce.number().int().min(1).max(8).default(2),
@@ -56,6 +63,7 @@ export const appSettingsSchema = z.object({
 
 export const settingsPatchSchema = z.object({
   notify: notifySchema.partial().optional(),
+  network: networkSchema.partial().optional(),
   defaults: defaultsSchema.deepPartial().optional(),
   default_account_id: z.string().nullable().optional(),
 });

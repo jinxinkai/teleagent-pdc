@@ -204,6 +204,12 @@ export interface AccountDefaults {
   };
 }
 
+export interface NetworkSettings {
+  timeoutSec: number;
+  retries: number;
+  retryDelayMs: number;
+}
+
 export interface PublicSettings {
   notify: {
     enabled: boolean;
@@ -214,6 +220,7 @@ export interface PublicSettings {
     has_feishu: boolean;
     cooldownMin: number;
   };
+  network: NetworkSettings;
   defaults: AccountDefaults;
   api_base: string;
   task_concurrency: number;

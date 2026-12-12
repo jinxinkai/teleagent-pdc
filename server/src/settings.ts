@@ -1,16 +1,18 @@
 import fs from 'node:fs';
-import type { AccountDefaults, NotifySettings, PublicSettings } from '../../shared/types';
-import { API_BASE_DEFAULT, DEFAULT_ACCOUNT_DEFAULTS, DEFAULT_NOTIFY_COOLDOWN_MIN } from '../../shared/constants';
+import type { AccountDefaults, NetworkSettings, NotifySettings, PublicSettings } from '../../shared/types';
+import { API_BASE_DEFAULT, DEFAULT_ACCOUNT_DEFAULTS, DEFAULT_NETWORK_SETTINGS, DEFAULT_NOTIFY_COOLDOWN_MIN } from '../../shared/constants';
 import { dataPaths } from './store/paths';
 import { JsonStore, writeJson } from './store/atomic';
 import { KeyedLock } from './store/lock';
 import type { Logger } from './logger';
 import { appSettingsSchema, type AppSettingsParsed, type SettingsPatch, settingsPatchSchema } from './validation';
+import { setNetworkSettings } from './platform/http';
 
 export interface AppSettings {
   version: 1;
   panel: { pass_hash: string };
   notify: NotifySettings;
+  network: NetworkSettings;
   defaults: AccountDefaults;
   api_base: string;
   task_concurrency: number;
@@ -26,6 +28,7 @@ export function defaultAppSettings(): AppSettings {
     version: 1,
     panel: { pass_hash: '' },
     notify: { enabled: false, wecomWebhook: '', dingtalkWebhook: '', dingtalkSecret: '', dingtalkKeyword: '', feishuWebhook: '', cooldownMin: DEFAULT_NOTIFY_COOLDOWN_MIN },
+    network: { ...DEFAULT_NETWORK_SETTINGS },
     defaults: cloneDefaults(),
     api_base: process.env.TA_API_BASE || API_BASE_DEFAULT,
     task_concurrency: Number.parseInt(process.env.TA_TASK_CONCURRENCY || '2', 10) || 2,
@@ -72,6 +75,7 @@ export class SettingsService {
       this.current = mergeDeep(defaultAppSettings(), parsed.data as AppSettings);
       if (!exists) await writeJson(dataPaths.appFile, this.current);
     }
+    setNetworkSettings(this.current.network);
     this.legacyPanelHash = this.readLegacyPanelHash();
     if (this.legacyPanelHash) {
       this.log.warn('Settings', '检测到旧版 data/config.json（不迁移账号数据；仅面板密码哈希作为安全回退）');
@@ -104,6 +108,10 @@ export class SettingsService {
     return structuredClone(this.current.defaults);
   }
 
+  network(): NetworkSettings {
+    return { ...this.current.network };
+  }
+
   publicSettings(): PublicSettings {
     return {
       notify: {
@@ -115,6 +123,7 @@ export class SettingsService {
         has_feishu: !!this.current.notify.feishuWebhook,
         cooldownMin: this.current.notify.cooldownMin,
       },
+      network: this.network(),
       defaults: this.defaults(),
       api_base: this.current.api_base,
       task_concurrency: this.current.task_concurrency,
@@ -128,6 +137,7 @@ export class SettingsService {
       const validated = appSettingsSchema.parse(next) as AppSettings;
       await writeJson(dataPaths.appFile, validated);
       this.current = validated;
+      setNetworkSettings(this.current.network);
       this.log.info('Settings', '全局设置已保存');
       return this.current;
     });

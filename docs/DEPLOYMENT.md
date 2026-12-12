@@ -188,7 +188,7 @@ docker compose up -d
 | 面板 401 | 检查 `TA_PANEL_PASSWORD` / `TA_PANEL_PASSWORD_HASH`；哈希格式为 `sha256(user:password)` |
 | 登录页打不开 | 检查 `TA_HOST=0.0.0.0`、端口映射、防火墙、反代 |
 | 登录失败 | 查看 `data/logs/dashboard-*.jsonl`；平台可能要求滑块，使用详情页粘贴 `operationToken` |
-| 登录超时 / 网络波动 | 海外或高丢包服务器可在 `.env` 调大 `TA_HTTP_TIMEOUT_MS`（如 `45000`）与 `TA_HTTP_RETRIES`（如 `3`） |
+| 登录超时 / 网络波动 | 海外或高丢包服务器可在面板「全局设置 → 网络与重试」中调大单次超时（如 45 秒）与重试次数（如 3 次），保存即生效 |
 | 保活不动 | 确认账号已登录、`keepalive.enabled`、`TA_OFFLINE` 未开启；查看 `keepalive.last_error` |
 | 积分不领取 | 检查账号时区（容器 `TZ`）、`claim_time`、`last_claim_date`、平台接口返回 |
 | 打开云电脑 502 | 平台 `instance/connect` 失败或 Token 过期；先刷新/续期 |

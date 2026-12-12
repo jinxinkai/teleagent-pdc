@@ -5,7 +5,6 @@ import https from 'node:https';
 import path from 'node:path';
 import { URL } from 'node:url';
 import zlib from 'node:zlib';
-import { env } from '../env';
 import type { Logger } from '../logger';
 import { accountPaths, dataPaths } from '../store/paths';
 import { writeTextAtomic } from '../store/atomic';
@@ -21,6 +20,7 @@ import {
 import {
   UA,
   computeRetryDelayMs,
+  getNetworkSettings,
   getNetworkErrorCode,
   httpAgent,
   httpsAgent,
@@ -303,15 +303,16 @@ export class Login {
     headers: Record<string, string>,
     payload: string | null,
   ): Promise<LoginResponse> {
-    const timeoutMs = env.httpTimeoutMs;
-    const maxRetries = env.httpRetries;
+    const network = getNetworkSettings();
+    const timeoutMs = network.timeoutSec * 1000;
+    const maxRetries = network.retries;
     const host = new URL(targetUrl).host;
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
         return await this.requestOnce(targetUrl, method, headers, payload, timeoutMs);
       } catch (error) {
         if (attempt < maxRetries && isRetryableNetworkError(error)) {
-          const delayMs = computeRetryDelayMs(attempt + 1, env.httpRetryDelayMs);
+          const delayMs = computeRetryDelayMs(attempt + 1, network.retryDelayMs);
           const reason = getNetworkErrorCode(error) || (error instanceof Error ? error.message : String(error));
           this.log.warn(
             'Login',
@@ -326,7 +327,7 @@ export class Login {
         }
         if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
           const sec = Math.max(1, Math.round(timeoutMs / 1000));
-          throw new LoginError(`请求超时（${sec}s）：${host}，部署机到该域名网络不通或过慢，可适当调大 TA_HTTP_TIMEOUT_MS`);
+          throw new LoginError(`请求超时（${sec}s）：${host}，部署机到该域名网络不通或过慢，可在「全局设置 → 网络与重试」中调大超时与重试`);
         }
         const code = getNetworkErrorCode(error);
         if (code) throw new LoginError(`网络错误 ${code}: ${host}`, code);

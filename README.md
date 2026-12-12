@@ -97,9 +97,6 @@ powershell -ExecutionPolicy Bypass -File scripts\start-dashboard.ps1
 | `TA_TRUST_PROXY` | `1` | 反向代理后信任 `X-Forwarded-*` |
 | `TA_TRUSTED_ORIGINS` | 空 | 额外可信 Origin，逗号分隔 |
 | `TA_TASK_CONCURRENCY` | `2` | 全局领取 / 重启类任务并发上限（1-8） |
-| `TA_HTTP_TIMEOUT_MS` | `20000` | 平台 HTTP 请求超时（毫秒，3000-120000）；海外/高波动网络建议 35000-60000 |
-| `TA_HTTP_RETRIES` | `2` | 瞬态网络错误/超时自动重试次数（0-5） |
-| `TA_HTTP_RETRY_DELAY_MS` | `1000` | 重试基础退避延迟（毫秒，100-15000，指数退避） |
 | `TA_OFFLINE` | 空 | 设为 `1` 进入离线自检：禁用所有平台接口，仅演示 UI |
 
 账号级配置（领取时间、保活间隔、重启计划、自动续期等）在账号详情页修改，保存在 `data/accounts/<id>/config.json`。

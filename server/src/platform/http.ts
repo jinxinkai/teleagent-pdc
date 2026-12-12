@@ -1,22 +1,42 @@
 import http from 'node:http';
 import https from 'node:https';
 import { URL } from 'node:url';
-import { env } from '../env';
+import type { NetworkSettings } from '../../../shared/types';
+import { DEFAULT_NETWORK_SETTINGS } from '../../../shared/constants';
 
 export const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/137.0.0.0';
+
+let runtimeNetworkSettings: NetworkSettings = { ...DEFAULT_NETWORK_SETTINGS };
+
+export function getNetworkSettings(): Readonly<NetworkSettings> {
+  return runtimeNetworkSettings;
+}
+
+export function setNetworkSettings(next: Partial<NetworkSettings>): void {
+  const timeoutSec = Number.isFinite(next.timeoutSec)
+    ? Math.min(120, Math.max(5, Math.round(next.timeoutSec!)))
+    : runtimeNetworkSettings.timeoutSec;
+  const retries = Number.isFinite(next.retries)
+    ? Math.min(5, Math.max(0, Math.round(next.retries!)))
+    : runtimeNetworkSettings.retries;
+  const retryDelayMs = Number.isFinite(next.retryDelayMs)
+    ? Math.min(15_000, Math.max(200, Math.round(next.retryDelayMs!)))
+    : runtimeNetworkSettings.retryDelayMs;
+  runtimeNetworkSettings = { timeoutSec, retries, retryDelayMs };
+}
 
 export const httpAgent = new http.Agent({
   keepAlive: true,
   maxSockets: 24,
   maxFreeSockets: 8,
-  timeout: Math.max(30_000, env.httpTimeoutMs),
+  timeout: 120_000,
 });
 
 export const httpsAgent = new https.Agent({
   keepAlive: true,
   maxSockets: 24,
   maxFreeSockets: 8,
-  timeout: Math.max(30_000, env.httpTimeoutMs),
+  timeout: 120_000,
 });
 
 const RETRYABLE_ERROR_CODES = new Set([
@@ -41,7 +61,7 @@ export class RequestTimeoutError extends Error {
 
   constructor(timeoutMs: number, host?: string) {
     const sec = Math.max(1, Math.round(timeoutMs / 1000));
-    super(host ? `请求超时（${sec}s）：${host}，部署机到该域名网络不通或过慢，可适当调大 TA_HTTP_TIMEOUT_MS` : `请求超时（${sec}s）`);
+    super(host ? `请求超时（${sec}s）：${host}，部署机到该域名网络不通或过慢，可在「全局设置 → 网络与重试」中调大超时与重试` : `请求超时（${sec}s）`);
     this.name = 'RequestTimeoutError';
   }
 }
@@ -63,7 +83,7 @@ export function isRetryableNetworkError(error: unknown): boolean {
   return false;
 }
 
-export function computeRetryDelayMs(attempt: number, baseDelayMs = env.httpRetryDelayMs): number {
+export function computeRetryDelayMs(attempt: number, baseDelayMs = runtimeNetworkSettings.retryDelayMs): number {
   return Math.min(15_000, baseDelayMs * Math.pow(2, Math.max(0, attempt - 1)));
 }
 
@@ -196,10 +216,11 @@ function requestRawOnce(options: RequestOptions, timeoutMs: number): Promise<Req
 
 export async function requestRaw(options: RequestOptions): Promise<RequestResult> {
   const method = options.method || 'GET';
-  const timeoutMs = options.timeoutMs ?? env.httpTimeoutMs;
-  const defaultRetries = method === 'GET' ? env.httpRetries : 0;
+  const network = getNetworkSettings();
+  const timeoutMs = options.timeoutMs ?? network.timeoutSec * 1000;
+  const defaultRetries = method === 'GET' ? network.retries : 0;
   const maxRetries = Math.max(0, options.retries ?? defaultRetries);
-  const baseDelayMs = options.retryDelayMs ?? env.httpRetryDelayMs;
+  const baseDelayMs = options.retryDelayMs ?? network.retryDelayMs;
 
   let lastError: unknown;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
