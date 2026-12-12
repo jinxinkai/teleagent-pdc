@@ -29,6 +29,28 @@
       </button>
     </div>
 
+    <button
+      v-if="thumbnailSrc && !thumbnailFailed"
+      type="button"
+      class="group relative mt-4 block w-full overflow-hidden rounded-card border border-hairline bg-ink text-left"
+      :title="`云电脑画面 · ${timeAgo(thumbnailAt)}，点击打开`"
+      @click="emit('open', account)"
+    >
+      <img
+        :src="thumbnailSrc"
+        alt="云电脑画面"
+        class="aspect-[8/5] w-full object-cover opacity-90 transition group-hover:opacity-100"
+        loading="lazy"
+        @error="thumbnailFailed = true"
+      />
+      <span class="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-medium text-white/90">
+        <MonitorPlay class="h-3 w-3" /> 实时画面
+      </span>
+      <span class="absolute bottom-1.5 right-2 rounded bg-black/55 px-1.5 py-0.5 text-[10px] text-white/80">
+        {{ timeAgo(thumbnailAt) }}
+      </span>
+    </button>
+
     <div class="mt-4 rounded-card border border-hairline bg-cloud/60 p-3.5">
       <div class="flex items-center justify-between gap-2">
         <span class="text-[11px] font-semibold uppercase tracking-wide text-slate">云主机</span>
@@ -75,7 +97,13 @@
       <button type="button" class="btn-primary btn-sm flex-1 justify-center" :disabled="!account.auth.ok" @click="emit('open', account)">
         <MonitorPlay class="h-4 w-4" /> 打开云电脑
       </button>
-      <button type="button" class="btn-secondary btn-sm btn-icon" title="立即保活一轮" :disabled="!account.auth.ok" @click="emit('reconnect', account)">
+      <button
+        type="button"
+        class="btn-secondary btn-sm btn-icon"
+        :title="account.keepalive.enabled ? '立即保活一轮' : '保活已暂停'"
+        :disabled="!account.auth.ok || !account.keepalive.enabled"
+        @click="emit('reconnect', account)"
+      >
         <Zap class="h-4 w-4" />
       </button>
       <RouterLink :to="`/accounts/${account.id}`" class="btn-secondary btn-sm btn-icon" title="查看详情">
@@ -86,7 +114,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { ChevronRight, MonitorPlay, Star, Zap } from 'lucide-vue-next';
 import type { AccountSummary } from '@shared/types';
 import StatusPill from './StatusPill.vue';
@@ -98,6 +126,7 @@ import {
   instanceLabel,
   instanceTone,
   keepaliveLabel,
+  timeAgo,
 } from '@/lib/format';
 
 const props = defineProps<{ account: AccountSummary; index?: number }>();
@@ -112,6 +141,16 @@ const gradients = [
 ];
 const gradient = computed(() => gradients[(props.index || 0) % gradients.length]);
 const ticket = computed(() => desktopTicket(props.account.keepalive));
+const thumbnailAt = computed(() => props.account.desktop_thumbnail_at);
+const thumbnailSrc = computed(() =>
+  thumbnailAt.value
+    ? `/api/accounts/${encodeURIComponent(props.account.id)}/desktop/thumbnail?v=${thumbnailAt.value}`
+    : '',
+);
+const thumbnailFailed = ref(false);
+watch(thumbnailAt, () => {
+  thumbnailFailed.value = false;
+});
 
 const claimedToday = computed(() => {
   const today = new Date();

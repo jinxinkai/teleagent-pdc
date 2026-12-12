@@ -15,7 +15,7 @@
 | 多账号 | 新增 / 重命名 / 启停 / 删除 / 默认账号切换；账号级目录隔离；全部账号并行运行 |
 | 账号登录 | 账号密码登录、记住密码（AES-256-GCM）、自动续期、手动续期、退出登录、粘贴 `operationToken` |
 | 保活 | 自动换票、心跳、掉线自愈、实例状态分类、保活间隔、暂停 / 恢复、立即保活 |
-| 云电脑 | 一键打开官方云电脑页面（实时换票 `connectURL`）、实例列表选择、服务状态查询 |
+| 云电脑 | 一键打开官方云电脑页面（实时换票 `connectURL`）、实例列表选择、服务状态查询、桌面会话缩略图预览 |
 | 积分 | 余额刷新、每日自动领取、启动补跑、手动领取、领取历史、余额趋势、dayTask / welfare 接口诊断 |
 | 电源 | 每日 / 每周定时重启；平台重启、重置（RESET 二次确认）、取消排队；积分任务进行中自动跳过 |
 | 观测 | 账号级日志、首页运行日志面板、JSONL 持久化、请求指标采样 |
@@ -69,6 +69,8 @@ docker compose up -d --build
 
 镜像地址：`ghcr.io/jinxinkai/teleagent-pdc:latest`，支持 `linux/amd64` 与 `linux/arm64`。
 
+`desktop-session` 服务会周期性把云电脑画面截图上传到面板（默认 60 秒一张），在总览卡片和账号详情页显示。可用 `KEEPER_THUMBNAIL_SEC=0` 关闭上传，或用 `KEEPER_THUMBNAIL_QUALITY`（20–90）调整画质。
+
 ### Windows 守护
 
 ```powershell
@@ -113,6 +115,7 @@ data/
     ├── jwt.txt                  # operationToken
     ├── state.json               # 领取状态 / 上次计划日
     ├── claims.jsonl             # 领取历史
+    ├── desktop-thumb.jpg        # desktop-session 上传的云电脑缩略图
     └── metrics-YYYY-MM-DD.jsonl # 账号指标采样
 ```
 

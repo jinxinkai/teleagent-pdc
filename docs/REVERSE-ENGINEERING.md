@@ -185,7 +185,13 @@ wss://agent.teleai.com.cn/superCowork/sapi/ws
 - `docker-compose.yml` 的 `desktop-session` 服务（`mcr.microsoft.com/playwright:v1.49.1-noble`，arm64 可用，4 账号实测约 1.2 核 / 1.3 GiB）。
 - `scripts/observe-status.sh`：每分钟采样 `/api/accounts`，输出 `data/observe/status-YYYYMMDD.csv` 与 `raw.jsonl`，用于长周期观察是否再出现 `status=3`。
 
-### 8.5 仍未闭环的部分
+### 8.5 面板缩略图
+
+`desktop-session` 在保持 CLINK 连接期间，按 `THUMBNAIL_SEC`（默认 60 秒）对 fullview 页面截图（JPEG），通过 `POST /api/accounts/:id/desktop/thumbnail` 上传到面板；面板把图片原子写入 `data/accounts/<id>/desktop-thumb.jpg`，并在账号摘要里返回 `desktop_thumbnail_at`。缩略图只是画面快照，不能交互；点击仍走 `desktop/open` 取新票。
+
+关闭保活后，keeper 会在 60 秒内检测到账号不再处于保活列表并结束当前桌面会话，同时服务端立即断开中继 WebSocket，避免继续占用网页端会话。
+
+### 8.6 仍未闭环的部分
 
 - 云任务（`ais.rpc` / `hello/start/data` 帧）需要桌面内 TeleAgent agent 在线，当前测试账号 `peer_status.online=false`，尚未实现任务下发，因此“每次任务延长 3 小时”这条规则暂未用上。
 - fullview token 一次性且有时效，keeper 每轮都通过 `POST /api/accounts/:id/desktop/open` 重新取票；取票失败会退避重试。

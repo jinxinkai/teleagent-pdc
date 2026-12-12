@@ -52,6 +52,8 @@ services:
       HOLD_SEC: ${KEEPER_HOLD_SEC:-2700}
       GAP_SEC: ${KEEPER_GAP_SEC:-30}
       MAX_CONCURRENCY: ${KEEPER_CONCURRENCY:-4}
+      THUMBNAIL_SEC: ${KEEPER_THUMBNAIL_SEC:-60}
+      THUMBNAIL_QUALITY: ${KEEPER_THUMBNAIL_QUALITY:-55}
       TZ: ${TZ:-Asia/Shanghai}
     volumes:
       - ./data/desktop-session:/var/log/keeper

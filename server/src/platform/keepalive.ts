@@ -91,6 +91,11 @@ export class KeepAlive {
     return this.options.log;
   }
 
+  /** 只有保活与中继同时开启时才绑定云端会话；关闭后必须彻底断开，避免抢掉网页端会话。 */
+  private relayAllowed(): boolean {
+    return this.enabled && this.relayEnabled && !env.offline;
+  }
+
   get running(): boolean {
     return !this.stopped;
   }
@@ -122,7 +127,7 @@ export class KeepAlive {
       cycles: this.cycles,
       healed: this.healCount,
       heartbeats: this.heartbeatCount,
-      relay_state: this.relayEnabled ? relay.state : 'off',
+      relay_state: this.relayAllowed() ? relay.state : 'off',
       relay_bound_at: relay.bound_at,
       relay_peer_online: relay.peer_online,
       relay_error: relay.last_error,
@@ -142,7 +147,7 @@ export class KeepAlive {
     this.relayEnabled = config.keepalive.relay !== false;
     this.relayPingSec = Math.max(10, Number(config.keepalive.relayPingSec) || 30);
     this.relay.setPingSec(this.relayPingSec);
-    if (!this.relayEnabled) {
+    if (!this.relayAllowed()) {
       this.relay.stop();
     } else {
       this.relay.ensure(this.jwt, this.instanceId);
@@ -156,7 +161,7 @@ export class KeepAlive {
 
   bindToken(jwt: string | null): void {
     this.jwt = jwt;
-    if (!jwt) {
+    if (!jwt || !this.relayAllowed()) {
       this.relay.stop();
       return;
     }
@@ -201,7 +206,8 @@ export class KeepAlive {
     this.state = 'starting';
     this.startedAt = Date.now();
     this.startHeartbeatTimer();
-    this.relay.ensure(this.jwt, this.instanceId);
+    if (this.relayAllowed()) this.relay.ensure(this.jwt, this.instanceId);
+    else this.relay.stop();
     this.log().info('KeepAlive', `保活启动（模式 ${this.ticketMode ? 'ticket' : 'claim'}，间隔 ${this.refreshSec}s）`, this.ctx());
     const runId = ++this.runId;
     const task = this.loop(runId)
@@ -352,7 +358,7 @@ export class KeepAlive {
     this.instanceStatus = typeof instance.status === 'number' ? instance.status : null;
     this.statusReason = typeof instance.statusReason === 'number' ? instance.statusReason : null;
     this.instanceInfo = instance;
-    if (this.jwt) this.relay.ensure(this.jwt, instance.id);
+    if (this.jwt && this.relayAllowed()) this.relay.ensure(this.jwt, instance.id);
     return instance;
   }
 
@@ -364,7 +370,7 @@ export class KeepAlive {
       this.instanceStatus = typeof created.status === 'number' ? created.status : null;
       this.statusReason = typeof created.statusReason === 'number' ? created.statusReason : null;
       this.instanceInfo = created;
-      if (this.jwt) this.relay.ensure(this.jwt, created.id);
+      if (this.jwt && this.relayAllowed()) this.relay.ensure(this.jwt, created.id);
       this.log().warn('KeepAlive', `已重新分配实例：${created.id}（status=${String(created.status)}）`, this.ctx());
       void this.options.notifier.event(
         'recreated',
@@ -547,7 +553,17 @@ export class KeepAlive {
   }
 
   async reconnect(): Promise<{ ok: boolean; state: KeepAliveState; error?: string }> {
-    this.enabled = true;
+    // 暂停状态下的「立即保活」只跑一轮，不改变开关，也不重新绑定中继。
+    if (!this.enabled) {
+      try {
+        await this.roundFlight.run('round', () => this.ticketRound());
+        return { ok: !this.lastError, state: this.state, error: this.lastError || undefined };
+      } catch (error) {
+        this.lastError = (error as Error).message;
+        this.state = 'error';
+        return { ok: false, state: this.state, error: this.lastError };
+      }
+    }
     if (this.loopPromise) {
       // 已有循环在跑：唤醒休眠立即进入下一轮，或直接复用当前轮的结果。
       if (this.stopped) this.pendingStart = true;
@@ -655,7 +671,7 @@ export class KeepAlive {
     this.instanceId = instanceId || null;
     this.instanceStatus = null;
     this.instanceInfo = null;
-    if (this.relayEnabled && this.jwt && this.instanceId) this.relay.ensure(this.jwt, this.instanceId);
+    if (this.relayAllowed() && this.jwt && this.instanceId) this.relay.ensure(this.jwt, this.instanceId);
     else this.relay.stop();
     this.log().info('KeepAlive', instanceId ? `已切换实例：${instanceId}` : '已恢复自动选择实例', this.ctx());
   }

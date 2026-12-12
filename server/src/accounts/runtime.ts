@@ -13,7 +13,7 @@ import type {
 } from '../../../shared/types';
 import { DEFAULT_ACCOUNT_DEFAULTS } from '../../../shared/constants';
 import { accountPaths } from '../store/paths';
-import { JsonStore, ensureDirSync, writeJson, writeTextAtomic } from '../store/atomic';
+import { JsonStore, ensureDirSync, writeBinaryAtomic, writeJson, writeTextAtomic } from '../store/atomic';
 import { accountConfigPatchSchema, accountConfigSchema, type AccountConfigPatch } from '../validation';
 import { AccountState, defaultAccountState } from './state';
 import { Login } from '../platform/login';
@@ -112,6 +112,7 @@ export class AccountRuntime {
   private power!: Power;
   private metricsTimer: NodeJS.Timeout | null = null;
   private serviceTimer: NodeJS.Timeout | null = null;
+  private thumbnailAt: number | null = null;
 
   constructor(private readonly options: AccountRuntimeOptions) {
     this.id = options.meta.id;
@@ -154,6 +155,7 @@ export class AccountRuntime {
 
   async init(): Promise<void> {
     ensureDirSync(accountPaths.dir(this.id));
+    this.thumbnailAt = await this.readThumbnailAt();
     try {
       const exists = fs.existsSync(accountPaths.config(this.id));
       const loaded = await this.configStore.read();
@@ -330,6 +332,7 @@ export class AccountRuntime {
       points: this.api.pointsSnapshot(),
       power: this.power.status(),
       scheduler,
+      desktop_thumbnail_at: this.thumbnailAt,
       last_error: this.lastError || this.auth.status().error || this.ka.status().last_error || this.api.pointsSnapshot().error || null,
       updated_at: new Date().toISOString(),
     };
@@ -404,9 +407,19 @@ export class AccountRuntime {
       points,
       power,
       scheduler,
+      desktop_thumbnail_at: this.thumbnailAt,
       last_error: this.lastError,
       updated_at: new Date().toISOString(),
     };
+  }
+
+  private async readThumbnailAt(): Promise<number | null> {
+    try {
+      const stat = await fs.promises.stat(accountPaths.thumbnail(this.id));
+      return stat.mtimeMs;
+    } catch {
+      return null;
+    }
   }
 
   async updateConfig(patch: AccountConfigPatch): Promise<AccountConfig> {
@@ -518,6 +531,16 @@ export class AccountRuntime {
 
   async setInstanceId(instanceId: string): Promise<void> {
     await this.ka.setInstanceId(instanceId);
+  }
+
+  desktopThumbnailPath(): string {
+    return accountPaths.thumbnail(this.id);
+  }
+
+  async saveDesktopThumbnail(image: Buffer): Promise<number> {
+    await writeBinaryAtomic(this.desktopThumbnailPath(), image);
+    this.thumbnailAt = Date.now();
+    return this.thumbnailAt;
   }
 
   async metrics(range: '24h' | '7d') {

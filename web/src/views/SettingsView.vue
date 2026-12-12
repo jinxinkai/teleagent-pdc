@@ -75,6 +75,8 @@
               <div class="mt-3 space-y-3">
                 <BaseToggle v-model="form.defaults.keepalive.enabled" label="默认启用" />
                 <BaseInput v-model="form.defaults.keepalive.refreshSec" label="间隔（秒）" type="number" min="60" />
+                <BaseToggle v-model="form.defaults.keepalive.relay" label="云端会话保活" description="占用网页端会话，需要网页版 TeleAgent 时关闭" />
+                <BaseInput v-model="form.defaults.keepalive.relayPingSec" label="中继心跳（秒）" type="number" min="10" max="600" />
               </div>
             </div>
             <div class="rounded-card border border-hairline p-4">
@@ -133,7 +135,7 @@ const clearWebhookFlag = ref(false);
 const form = reactive({
   notify: { enabled: false, wecom: '', dingtalk: '', dingtalkSecret: '', dingtalkKeyword: '', feishu: '', cooldownMin: '30' },
   defaults: {
-    keepalive: { enabled: true, refreshSec: '300' },
+    keepalive: { enabled: true, refreshSec: '300', relay: true, relayPingSec: '30' },
     points: { claim_time: '08:05', catchup_on_start: true, poll_minutes: '10' },
     auth: { autoRelogin: true, reloginDays: '7' },
     power: { restart_plan: { enabled: false, mode: 'daily', time: '04:30', weekday: '0' } },
@@ -152,6 +154,8 @@ function hydrate(): void {
   clearWebhookFlag.value = false;
   form.defaults.keepalive.enabled = settings.value.defaults.keepalive.enabled;
   form.defaults.keepalive.refreshSec = String(settings.value.defaults.keepalive.refreshSec);
+  form.defaults.keepalive.relay = settings.value.defaults.keepalive.relay;
+  form.defaults.keepalive.relayPingSec = String(settings.value.defaults.keepalive.relayPingSec);
   form.defaults.points.claim_time = settings.value.defaults.points.claim_time;
   form.defaults.points.poll_minutes = String(settings.value.defaults.points.poll_minutes);
   form.defaults.points.catchup_on_start = settings.value.defaults.points.catchup_on_start;
@@ -236,7 +240,12 @@ async function saveDefaults(): Promise<void> {
   try {
     const res = await api.patchSettings({
       defaults: {
-        keepalive: { enabled: form.defaults.keepalive.enabled, refreshSec: Number(form.defaults.keepalive.refreshSec) },
+        keepalive: {
+          enabled: form.defaults.keepalive.enabled,
+          refreshSec: Number(form.defaults.keepalive.refreshSec),
+          relay: form.defaults.keepalive.relay,
+          relayPingSec: Number(form.defaults.keepalive.relayPingSec),
+        },
         points: {
           claim_time: form.defaults.points.claim_time,
           catchup_on_start: form.defaults.points.catchup_on_start,

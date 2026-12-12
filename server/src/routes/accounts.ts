@@ -1,12 +1,32 @@
+import fs from 'node:fs';
 import Router from '@koa/router';
 import type { DefaultContext } from 'koa';
 import type { AppServices, AppState, Ctx } from '../http/context';
 import { bodyOf, parseRange, requireToken, statusOf } from '../http/helpers';
-import { loginSchema, tokenImportSchema } from '../validation';
+import { desktopThumbnailSchema, loginSchema, tokenImportSchema } from '../validation';
 import { HttpError } from '../errors';
+
+const MAX_THUMBNAIL_BYTES = 512 * 1024;
 
 function idOf(ctx: Ctx): string {
   return String((ctx as Ctx & { params?: Record<string, string> }).params?.id || '');
+}
+
+/** 只接受 base64 / data URL 形式的 JPEG，避免把任意文件写进账号目录。 */
+function decodeThumbnail(input: string): Buffer {
+  const comma = input.indexOf(',');
+  const raw = (comma >= 0 ? input.slice(comma + 1) : input).replace(/\s+/g, '');
+  if (!raw || !/^[A-Za-z0-9+/=]+$/.test(raw)) {
+    throw new HttpError(400, '缩略图格式不正确', 'bad_thumbnail');
+  }
+  const data = Buffer.from(raw, 'base64');
+  if (data.length < 256 || data.length > MAX_THUMBNAIL_BYTES) {
+    throw new HttpError(400, '缩略图大小超出限制', 'bad_thumbnail');
+  }
+  if (data[0] !== 0xff || data[1] !== 0xd8) {
+    throw new HttpError(400, '缩略图必须是 JPEG', 'bad_thumbnail');
+  }
+  return data;
 }
 
 export function createAccountRoutes(services: AppServices): Router<AppState, DefaultContext> {
@@ -166,6 +186,31 @@ export function createAccountRoutes(services: AppServices): Router<AppState, Def
     const runtime = services.manager.get(idOf(ctx));
     requireToken(runtime);
     ctx.body = { ok: true, url: await runtime.keepalive.freshConnectUrl() };
+  });
+
+  router.post('/api/accounts/:id/desktop/thumbnail', async (ctx: Ctx) => {
+    const runtime = services.manager.get(idOf(ctx));
+    const body = desktopThumbnailSchema.parse(ctx.request.body || {});
+    const at = await runtime.saveDesktopThumbnail(decodeThumbnail(body.image));
+    ctx.status = 201;
+    ctx.body = { ok: true, at };
+  });
+
+  router.get('/api/accounts/:id/desktop/thumbnail', async (ctx: Ctx) => {
+    const runtime = services.manager.get(idOf(ctx));
+    const file = runtime.desktopThumbnailPath();
+    let size = 0;
+    try {
+      size = (await fs.promises.stat(file)).size;
+    } catch {
+      ctx.status = 404;
+      ctx.body = { ok: false, error: '暂无云电脑缩略图', code: 'thumbnail_missing' };
+      return;
+    }
+    ctx.set('Cache-Control', 'no-store');
+    ctx.set('Content-Length', String(size));
+    ctx.type = 'image/jpeg';
+    ctx.body = fs.createReadStream(file);
   });
 
   router.get('/api/accounts/:id/service-status', async (ctx: Ctx) => {

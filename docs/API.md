@@ -109,8 +109,10 @@ curl -u admin:password \
 
 | 字段 | 默认 | 说明 |
 | --- | --- | --- |
-| `relay` | `true` | 保持 TeleAgent 云端中继 WebSocket 绑定（`wss://agent.teleai.com.cn/superCowork/sapi/ws`） |
+| `relay` | `true` | 保持 TeleAgent 云端中继 WebSocket 绑定（`wss://agent.teleai.com.cn/superCowork/sapi/ws`）；与网页版共用会话通道，同时使用网页版 TeleAgent 时应关闭 |
 | `relayPingSec` | `30` | 中继 WS ping 间隔，10–600 秒 |
+
+> 关闭保活（`keepalive.enabled=false`）或 `relay=false` 后会立即断开云端中继；重新登录/刷新实例也不会在后台重新绑定。
 
 `auth.account/passwordEnc` 只能通过登录接口写入，不可通过此接口修改。
 
@@ -133,6 +135,8 @@ curl -u admin:password \
 | POST | `/api/accounts/:id/keepalive/reconnect` | 立即保活一轮 |
 | POST | `/api/accounts/:id/keepalive/interval` | body `{refreshSec}` |
 | POST | `/api/accounts/:id/desktop/open` | 返回 `{url}` 官方 connectURL（一次性 fullview 链接，`desktop-session` 服务用它保持真实桌面连接） |
+| POST | `/api/accounts/:id/desktop/thumbnail` | body `{image}`（base64/data URL 的 JPEG，≤512KB）；`desktop-session` 上传画面缩略图，返回 `{at}` |
+| GET | `/api/accounts/:id/desktop/thumbnail` | 返回 `image/jpeg`；未上传过时 404 `thumbnail_missing` |
 | GET | `/api/accounts/:id/instances` | 实例列表 |
 | POST | `/api/accounts/:id/instance` | body `{instance_id}`，空字符串为自动选择 |
 | GET | `/api/accounts/:id/service-status` | 平台服务状态 |
@@ -183,7 +187,7 @@ curl -u admin:password \
 
 完整 TypeScript 定义见 [`shared/types.ts`](../shared/types.ts)。
 
-- `AccountSummary`：`id/name/enabled/is_default/runtime/auth/keepalive/points/power/scheduler/last_error`。
+- `AccountSummary`：`id/name/enabled/is_default/runtime/auth/keepalive/points/power/scheduler/desktop_thumbnail_at/last_error`。
 - `AuthStatus`：`ok/expires_at/expires_text/days_left/source/account_masked/has_password/auto_relogin/relogin_days/relogin_check_text/error/token_file`。
 - `KeepAliveStatus`：`enabled/mode/state/refresh_sec/instance_id/instance_status/instance_status_text/instance_status_reason/hibernation/relay_state/relay_bound_at/relay_peer_online/relay_error/cycles/healed/heartbeats/service_status/next_at/...`。
 - `PointsSnapshot`：`balance/plan/updated_at/error`。

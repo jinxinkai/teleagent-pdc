@@ -28,6 +28,7 @@ export const accountPaths = {
   jwt: (id: string) => path.join(accountDir(id), 'jwt.txt'),
   state: (id: string) => path.join(accountDir(id), 'state.json'),
   claims: (id: string) => path.join(accountDir(id), 'claims.jsonl'),
+  thumbnail: (id: string) => path.join(accountDir(id), 'desktop-thumb.jpg'),
   metricsPrefix: (id: string) => path.join(accountDir(id), 'metrics-'),
   metrics: (id: string, day: string) => path.join(accountDir(id), `metrics-${day}.jsonl`),
 };

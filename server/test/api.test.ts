@@ -142,6 +142,33 @@ describe('multi-account isolation and compatibility API', () => {
     expect(aConfig.body.config.points.claim_time).toBe('09:30');
   });
 
+  it('stores and serves the desktop thumbnail with upload time', async () => {
+    const jpeg = Buffer.alloc(400, 0);
+    jpeg[0] = 0xff;
+    jpeg[1] = 0xd8;
+    jpeg[2] = 0xff;
+    jpeg[3] = 0xd9;
+    const upload = await client()
+      .post(`/api/accounts/${idA}/desktop/thumbnail`)
+      .auth(auth.user, auth.pass)
+      .send({ image: jpeg.toString('base64') });
+    expect(upload.status).toBe(201);
+    expect(typeof upload.body.at).toBe('number');
+
+    const image = await client().get(`/api/accounts/${idA}/desktop/thumbnail`).auth(auth.user, auth.pass);
+    expect(image.status).toBe(200);
+    expect(String(image.headers['content-type'])).toContain('image/jpeg');
+
+    const summary = await client().get(`/api/accounts/${idA}`).auth(auth.user, auth.pass);
+    expect(summary.body.account.desktop_thumbnail_at).toBeGreaterThan(0);
+
+    const rejected = await client()
+      .post(`/api/accounts/${idA}/desktop/thumbnail`)
+      .auth(auth.user, auth.pass)
+      .send({ image: Buffer.alloc(400, 1).toString('base64') });
+    expect(rejected.status).toBe(400);
+  });
+
   it('keeps the legacy /api/status shape and adds accounts', async () => {
     const res = await client().get('/api/status').auth(auth.user, auth.pass);
     expect(res.status).toBe(200);

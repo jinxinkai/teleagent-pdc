@@ -165,6 +165,8 @@ export interface AccountSummary {
   points: PointsSnapshot;
   power: PowerStatus;
   scheduler: SchedulerStatus;
+  /** `desktop-session` 最近一次上传云电脑缩略图的时间；没有上传过为 null。 */
+  desktop_thumbnail_at: number | null;
   last_error: string | null;
   updated_at: string;
 }

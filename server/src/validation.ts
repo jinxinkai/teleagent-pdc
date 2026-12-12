@@ -139,6 +139,10 @@ export const tokenImportSchema = z.object({
   token: z.string().trim().min(20, 'Token 太短').max(8192),
 });
 
+export const desktopThumbnailSchema = z.object({
+  image: z.string().min(256).max(900_000),
+});
+
 export const panelLoginSchema = z.object({
   user: z.string().max(128).optional().default(''),
   password: z.string().max(256).optional().default(''),

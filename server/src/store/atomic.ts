@@ -68,6 +68,29 @@ export async function writeTextAtomic(file: string, text: string, mode = 0o600):
   }
 }
 
+export async function writeBinaryAtomic(file: string, data: Buffer, mode = 0o600): Promise<void> {
+  await ensureDir(path.dirname(file));
+  const tmp = tmpName(file);
+  const handle = await fsp.open(tmp, 'w', mode);
+  try {
+    await handle.writeFile(data);
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+  try {
+    await fsp.rename(tmp, file);
+    try {
+      await fsp.chmod(file, mode);
+    } catch {
+      /* ignore */
+    }
+  } catch (error) {
+    await fsp.rm(tmp, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
 export async function appendJsonl(file: string, value: unknown): Promise<void> {
   await ensureDir(path.dirname(file));
   await fsp.appendFile(file, JSON.stringify(value) + '\n', 'utf8');

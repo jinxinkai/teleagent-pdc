@@ -138,7 +138,7 @@
                   <div class="flex justify-between gap-3"><dt class="text-slate">下次执行</dt><dd class="font-medium text-ink">{{ account.keepalive.next_at ? timeAgo(account.keepalive.next_at) : '—' }}</dd></div>
                 </dl>
                 <div class="mt-4 flex flex-wrap gap-2">
-                  <BaseButton size="sm" variant="primary" :loading="action === 'reconnect'" :disabled="!account.auth.ok" @click="reconnect">立即保活</BaseButton>
+                  <BaseButton size="sm" variant="primary" :loading="action === 'reconnect'" :disabled="!account.auth.ok || !account.keepalive.enabled" @click="reconnect">立即保活</BaseButton>
                   <BaseButton size="sm" variant="secondary" :loading="action === 'toggleKa'" @click="toggleKeepalive">{{ account.keepalive.enabled ? '暂停保活' : '恢复保活' }}</BaseButton>
                   <BaseButton size="sm" variant="ghost" @click="switchTab('keepalive')">详细设置</BaseButton>
                 </div>
@@ -179,6 +179,41 @@
                   <BaseButton size="sm" variant="secondary" @click="switchTab('power')">编辑计划</BaseButton>
                   <BaseButton size="sm" variant="ghost" @click="switchTab('points')">积分设置</BaseButton>
                 </div>
+              </div>
+            </div>
+
+            <div class="card-sm overflow-hidden p-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 class="flex items-center gap-2 text-[14px] font-semibold text-ink"><MonitorPlay class="h-4 w-4 text-signal" /> 云电脑画面</h2>
+                  <p class="mt-0.5 text-[11px] text-slate">由 desktop-session 保持桌面会话时周期抓取，仅作预览；交互请打开云电脑。</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span v-if="thumbnailAt" class="text-[11px] text-slate">更新于 {{ timeAgo(thumbnailAt) }}</span>
+                  <BaseButton size="sm" variant="ghost" :disabled="!thumbnailAt" @click="refreshThumbnail">
+                    <RefreshCw class="h-3.5 w-3.5" /> 刷新
+                  </BaseButton>
+                  <BaseButton size="sm" variant="secondary" :disabled="!account.auth.ok" :loading="action === 'desktop'" @click="openDesktop">
+                    <MonitorPlay class="h-3.5 w-3.5" /> 打开
+                  </BaseButton>
+                </div>
+              </div>
+              <div class="relative mt-3 overflow-hidden rounded-card border border-hairline bg-ink">
+                <img
+                  v-if="thumbnailAt && !thumbnailFailed"
+                  :src="thumbnailSrc"
+                  alt="云电脑画面"
+                  class="aspect-[8/5] w-full object-cover"
+                  @error="thumbnailFailed = true"
+                />
+                <div v-else class="flex aspect-[8/5] w-full flex-col items-center justify-center gap-2 px-6 text-center text-white/55">
+                  <MonitorPlay class="h-7 w-7" />
+                  <p class="text-[12px] font-medium">暂无画面</p>
+                  <p class="max-w-[340px] text-[10.5px] leading-4">desktop-session 保持桌面会话后会按间隔上传缩略图；未运行时可直接打开云电脑查看。</p>
+                </div>
+                <span v-if="thumbnailAt && !thumbnailFailed" class="absolute bottom-2 right-2 rounded bg-black/60 px-2 py-0.5 text-[10px] text-white/85">
+                  {{ timeAgo(thumbnailAt) }}
+                </span>
               </div>
             </div>
 
@@ -302,12 +337,12 @@
                 <div class="mt-4 space-y-3">
                   <BaseToggle v-model="keepaliveForm.enabled" label="启用自动保活" description="掉线时自动调用 start 拉起，并持续换票" />
                   <BaseInput v-model="keepaliveForm.refreshSec" label="保活间隔（秒，最小 60）" type="number" min="60" max="86400" />
-                  <BaseToggle v-model="keepaliveForm.relay" label="云端会话保活（新机制）" description="保持平台云中继 WebSocket 绑定，向云端表明桌面会话活跃" />
+                  <BaseToggle v-model="keepaliveForm.relay" label="云端会话保活（新机制）" description="保持平台云中继 WebSocket 绑定；会占用网页端会话，需要同时使用网页版 TeleAgent 时请关闭" />
                   <BaseInput v-model="keepaliveForm.relayPingSec" label="中继心跳（秒）" type="number" min="10" max="600" hint="与平台 5 秒心跳兼容，默认 30 秒" />
                   <BaseInput v-model="configForm.keepalive.mode" label="保活模式" disabled hint="ticket：换票 + 心跳；claim：仅保留兼容配置" />
                 </div>
                 <div class="mt-4 flex flex-wrap justify-end gap-2">
-                  <BaseButton size="sm" variant="secondary" :loading="action === 'reconnect'" :disabled="!account.auth.ok" @click="reconnect">立即保活</BaseButton>
+                  <BaseButton size="sm" variant="secondary" :loading="action === 'reconnect'" :disabled="!account.auth.ok || !account.keepalive.enabled" @click="reconnect">立即保活</BaseButton>
                   <BaseButton size="sm" variant="primary" :loading="saving === 'keepalive'" @click="saveKeepalive">保存设置</BaseButton>
                 </div>
               </div>
@@ -684,6 +719,20 @@ const instanceOptions = computed(() =>
   })),
 );
 const desktop = computed(() => desktopTicket(account.value?.keepalive));
+const thumbnailNonce = ref(0);
+const thumbnailFailed = ref(false);
+const thumbnailAt = computed(() => account.value?.desktop_thumbnail_at ?? null);
+const thumbnailSrc = computed(() => {
+  const acc = account.value;
+  if (!acc || !thumbnailAt.value) return '';
+  return `/api/accounts/${encodeURIComponent(acc.id)}/desktop/thumbnail?v=${thumbnailAt.value}-${thumbnailNonce.value}`;
+});
+watch(thumbnailAt, () => {
+  thumbnailFailed.value = false;
+});
+function refreshThumbnail(): void {
+  thumbnailNonce.value += 1;
+}
 
 const serviceLabel = computed(() => {
   if (!service.value) return '—';
@@ -784,7 +833,6 @@ function hydrate(acc: AccountSummary): void {
   pointsForm.catchup_on_start = acc.scheduler.catchup_on_start;
   keepaliveForm.enabled = acc.keepalive.enabled;
   keepaliveForm.refreshSec = String(acc.keepalive.refresh_sec || 300);
-  keepaliveForm.relay = acc.keepalive.relay_state !== 'off';
   planForm.enabled = acc.power.restart_plan.enabled;
   planForm.mode = acc.power.restart_plan.mode;
   planForm.time = acc.power.restart_plan.time;
