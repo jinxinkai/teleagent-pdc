@@ -182,7 +182,7 @@ wss://agent.teleai.com.cn/superCowork/sapi/ws
 因此“保活”= 周期性打开 fullview 并保持 CLINK 连接。仓库新增：
 
 - `keeper/desktop-session.js`：Playwright（Chromium headless）按账号取新票 → 打开 fullview → 保持 `HOLD_SEC` → 关闭重连；每 15s 发送轻量鼠标移动，避免桌面锁屏。
-- `docker-compose.yml` 的 `desktop-session` 服务（`mcr.microsoft.com/playwright:v1.49.1-noble`，arm64 可用，4 账号实测约 1.2 核 / 1.3 GiB）。
+- `docker-compose.yml` 的 `desktop-session` 服务（`node:22-bookworm-slim` + 只装 Chromium，arm64 可用，4 账号实测约 1.2 核 / 1.3 GiB）。
 - `scripts/observe-status.sh`：每分钟采样 `/api/accounts`，输出 `data/observe/status-YYYYMMDD.csv` 与 `raw.jsonl`，用于长周期观察是否再出现 `status=3`。
 
 ### 8.5 面板缩略图

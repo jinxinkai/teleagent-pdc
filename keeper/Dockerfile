@@ -1,4 +1,12 @@
-FROM mcr.microsoft.com/playwright:v1.49.1-noble
+# 只装 Chromium：官方 playwright 镜像自带 Chromium/Firefox/WebKit，体积约 3.4GB。
+FROM node:22-bookworm-slim
+
+# playwright-core 不在安装时下载浏览器，运行时从这里找 Chromium。
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN npm install -g playwright@1.49.1 \
+    && playwright install --with-deps chromium \
+    && npm uninstall -g playwright \
+    && rm -rf /root/.cache /var/lib/apt/lists/*
 
 WORKDIR /app
 COPY package.json ./
