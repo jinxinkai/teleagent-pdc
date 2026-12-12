@@ -14,13 +14,20 @@ concurrency:
   group: docker-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  IMAGE_NAME: ghcr.io/jinxinkai/teleagent-pdc
-
 jobs:
   build:
-    name: Build & push linux/amd64 + linux/arm64
+    name: Build & push ${{ matrix.name }} (linux/amd64 + linux/arm64)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: panel
+            image: ghcr.io/jinxinkai/teleagent-pdc
+            context: .
+          - name: desktop-session
+            image: ghcr.io/jinxinkai/teleagent-desktop-session
+            context: ./keeper
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -42,7 +49,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.IMAGE_NAME }}
+          images: ${{ matrix.image }}
           tags: |
             type=ref,event=branch
             type=semver,pattern={{version}}
@@ -50,20 +57,20 @@ jobs:
             type=sha,prefix=sha-
             type=raw,value=latest,enable={{is_default_branch}}
           labels: |
-            org.opencontainers.image.title=TeleAgent PDC
+            org.opencontainers.image.title=TeleAgent PDC (${{ matrix.name }})
             org.opencontainers.image.description=Multi-account TeleAgent cloud PC keepalive, points and power console
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
 
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
-          context: .
+          context: ${{ matrix.context }}
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
           provenance: true
           sbom: true
 
@@ -71,6 +78,8 @@ jobs:
         run: |
           {
             echo "## Docker image published"
+            echo ""
+            echo "Image: \`${{ matrix.image }}\`"
             echo ""
             echo "Platforms: \`linux/amd64\`, \`linux/arm64\`"
             echo ""

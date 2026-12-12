@@ -67,7 +67,7 @@ docker compose up -d --build
 
 访问 `http://<主机>:8590`，数据持久化在 `./data`。
 
-镜像地址：`ghcr.io/jinxinkai/teleagent-pdc:latest`，支持 `linux/amd64` 与 `linux/arm64`。
+镜像地址：`ghcr.io/jinxinkai/teleagent-pdc:latest`（面板）与 `ghcr.io/jinxinkai/teleagent-desktop-session:latest`（桌面保活），均支持 `linux/amd64` 与 `linux/arm64`；`docker compose pull` 会同时拉取两者。
 
 `desktop-session` 服务会周期性把云电脑画面截图上传到面板（默认 60 秒一张），在总览卡片和账号详情页显示。可用 `KEEPER_THUMBNAIL_SEC=0` 关闭上传，或用 `KEEPER_THUMBNAIL_QUALITY`（20–90）调整画质。
 
@@ -179,7 +179,7 @@ docs/                # 架构 / API / 部署 / 逆向 / UI 文档
 ## CI / 镜像
 
 - `.github/workflows/ci.yml`：Lint、类型检查、测试、Web/Server 构建、Docker 冒烟（健康检查 + 面板 401/200）。
-- `.github/workflows/docker.yml`：main 分支 / `v*` 标签 / 手动触发，Buildx + QEMU 构建 `linux/amd64,linux/arm64` 并推送 GHCR。
+- `.github/workflows/docker.yml`：main 分支 / `v*` 标签 / 手动触发，Buildx + QEMU 构建 `linux/amd64,linux/arm64` 并推送面板与 `desktop-session` 两个镜像到 GHCR。
 - 首次推送后请在仓库 **Settings → Actions → General** 允许 Actions；**Packages** 写权限由 workflow `packages: write` 申请。若 GHCR 包为私有，服务器拉取前执行 `docker login ghcr.io`。
 
 ## 原项目与许可

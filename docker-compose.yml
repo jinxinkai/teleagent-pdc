@@ -38,7 +38,7 @@ services:
   desktop-session:
     build:
       context: ./keeper
-    image: ${TA_KEEPER_IMAGE:-teleagent-desktop-session:latest}
+    image: ${TA_KEEPER_IMAGE:-ghcr.io/jinxinkai/teleagent-desktop-session:latest}
     container_name: teleagent-desktop-session
     restart: unless-stopped
     init: true

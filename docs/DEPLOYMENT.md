@@ -78,7 +78,7 @@ sudo chown -R 10001:10001 ./data
 
 ### ARM64
 
-镜像已发布 `linux/amd64` 与 `linux/arm64`。在 ARM 主机（如树莓派 / 香橙派）上：
+镜像已发布 `linux/amd64` 与 `linux/arm64`（面板 `ghcr.io/jinxinkai/teleagent-pdc`、桌面保活 `ghcr.io/jinxinkai/teleagent-desktop-session`）。在 ARM 主机（如树莓派 / 香橙派）上：
 
 ```bash
 uname -m   # aarch64
@@ -97,7 +97,7 @@ docker buildx build --platform linux/arm64 -t teleagent-pdc:arm64 --load .
 
 `docker-compose.yml` 里还有一个 `desktop-session` 服务，用来真正打开云电脑并保持 CLINK 连接。天翼云按“是否还有客户端连着桌面”判定活跃，只换票不会阻止休眠。
 
-- 镜像：`node:22-bookworm-slim` + `keeper/`，构建时只安装 Chromium（`playwright install --with-deps chromium`），浏览器放在 `PLAYWRIGHT_BROWSERS_PATH=/ms-playwright`。不要换回 `mcr.microsoft.com/playwright` 基础镜像，它自带三套浏览器，体积约 3.4GB；按当前做法约 1GB 级。
+- 镜像：`ghcr.io/jinxinkai/teleagent-desktop-session:latest`（多架构），或本地构建 `node:22-bookworm-slim` + `keeper/`；构建时只安装 Chromium（`playwright install --with-deps chromium`），浏览器放在 `PLAYWRIGHT_BROWSERS_PATH=/ms-playwright`。不要换回 `mcr.microsoft.com/playwright` 基础镜像，它自带三套浏览器，体积约 3.4GB；按当前做法约 1GB 级。
 - 依赖 `teleagent-pdc` 健康后启动，通过 `POST /api/accounts/:id/desktop/open` 每轮取新的一次性 fullview 链接。
 - 需要能访问 `pc.ctyun.cn`、`desk.ctyun.cn:8810`、`*-deskmgr.ctyun.cn:9011`。
 - 资源：4 个账号约 1.2 核 CPU、1.3 GiB 内存；账号更多时调 `KEEPER_CONCURRENCY`。
