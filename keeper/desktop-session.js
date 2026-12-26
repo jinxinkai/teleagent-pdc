@@ -66,7 +66,7 @@ async function panelLogin() {
   log('info', '面板登录成功');
 }
 
-async function api(pathname, method = 'GET', body) {
+async function api(pathname, method = 'GET', body, retried = false) {
   const headers = cookie ? { cookie } : {};
   if (body !== undefined) headers['content-type'] = 'application/json';
   const res = await fetch(`${BASE}${pathname}`, {
@@ -74,16 +74,20 @@ async function api(pathname, method = 'GET', body) {
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (res.status === 401) {
-    await panelLogin();
-    return api(pathname, method, body);
-  }
   const text = await res.text();
   let json;
   try {
     json = JSON.parse(text);
   } catch {
-    throw new Error(`响应不是 JSON：${text.slice(0, 120)}`);
+    if (res.status !== 401) throw new Error(`响应不是 JSON：${text.slice(0, 120)}`);
+  }
+  if (res.status === 401) {
+    // 平台会话失效应交给调用方退避重试；仅面板鉴权失败时重登一次，避免登录风暴
+    if (!retried && json?.code !== 'platform_error') {
+      await panelLogin();
+      return api(pathname, method, body, true);
+    }
+    throw new Error(json?.error || 'HTTP 401');
   }
   if (!res.ok || json.ok === false) throw new Error(json.error || `HTTP ${res.status}`);
   return json;
